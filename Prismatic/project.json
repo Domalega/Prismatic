@@ -1,0 +1,208 @@
+{
+  "title": "Prismatic — 2.0",
+  "description": "Настраиваемые цветовые градиенты и геометрия.",
+  "type": "web",
+  "file": "index.html",
+  "preview": "preview.jpg",
+  "general": {
+    "properties": {
+      "layout": {
+        "text": "Композиция",
+        "type": "combo",
+        "value": "0",
+        "options": [
+          {
+            "label": "Wrapped",
+            "value": "0"
+          },
+          {
+            "label": "Eclipse",
+            "value": "1"
+          },
+          {
+            "label": "Aurora",
+            "value": "2"
+          },
+          {
+            "label": "Orbit",
+            "value": "3"
+          },
+          {
+            "label": "Rift",
+            "value": "4"
+          },
+          {
+            "label": "Tide",
+            "value": "5"
+          }
+        ],
+        "order": 0
+      },
+      "bg": {
+        "text": "Цвет фона",
+        "type": "color",
+        "value": "0.03137 0.03137 0.04314",
+        "order": 1
+      },
+      "c1": {
+        "text": "Цвет 1",
+        "type": "color",
+        "value": "0.94118 0.14118 0.27059",
+        "order": 2
+      },
+      "c2": {
+        "text": "Цвет 2",
+        "type": "color",
+        "value": "0.00000 0.92941 0.27843",
+        "order": 3
+      },
+      "c3": {
+        "text": "Цвет 3",
+        "type": "color",
+        "value": "0.00000 0.33725 0.93725",
+        "order": 4
+      },
+      "c4": {
+        "text": "Цвет 4",
+        "type": "color",
+        "value": "0.18824 0.89412 1.00000",
+        "order": 5
+      },
+      "c5": {
+        "text": "Цвет 5",
+        "type": "color",
+        "value": "0.67843 0.60784 1.00000",
+        "order": 6
+      },
+      "x": {
+        "text": "Сдвиг X",
+        "type": "slider",
+        "value": 50,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "order": 7
+      },
+      "y": {
+        "text": "Сдвиг Y",
+        "type": "slider",
+        "value": 50,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "order": 8
+      },
+      "angle": {
+        "text": "Наклон",
+        "type": "slider",
+        "value": 50,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "order": 9
+      },
+      "curve": {
+        "text": "Изгиб",
+        "type": "slider",
+        "value": 58,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "order": 10
+      },
+      "width": {
+        "text": "Ширина",
+        "type": "slider",
+        "value": 52,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "order": 11
+      },
+      "zoom": {
+        "text": "Масштаб",
+        "type": "slider",
+        "value": 50,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "order": 12
+      },
+      "grain": {
+        "text": "Зерно",
+        "type": "slider",
+        "value": 27,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "order": 13
+      },
+      "blur": {
+        "text": "Размытие",
+        "type": "slider",
+        "value": 0,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "order": 14
+      },
+      "brightness": {
+        "text": "Яркость",
+        "type": "slider",
+        "value": 100,
+        "min": 0,
+        "max": 120,
+        "precision": 0,
+        "order": 15
+      },
+      "speed": {
+        "text": "Скорость",
+        "type": "slider",
+        "value": 20,
+        "min": 1,
+        "max": 100,
+        "precision": 0,
+        "order": 16
+      },
+      "fps": {
+        "text": "FPS",
+        "type": "slider",
+        "value": 30,
+        "min": 15,
+        "max": 60,
+        "precision": 0,
+        "order": 17
+      },
+      "seed": {
+        "text": "Вариация",
+        "type": "slider",
+        "value": 28,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "order": 18
+      },
+      "randomInterval": {
+        "text": "Интервал, сек.",
+        "type": "slider",
+        "value": 45,
+        "min": 10,
+        "max": 180,
+        "precision": 0,
+        "order": 19
+      },
+      "animate": {
+        "text": "Анимация",
+        "type": "bool",
+        "value": false,
+        "order": 20
+      },
+      "autoRandom": {
+        "text": "Автосмена композиции",
+        "type": "bool",
+        "value": false,
+        "order": 21
+      }
+    }
+  }
+}
