@@ -34,6 +34,30 @@
           {
             "label": "Tide",
             "value": "5"
+          },
+          {
+            "label": "Cascade",
+            "value": "6"
+          },
+          {
+            "label": "Flux",
+            "value": "7"
+          },
+          {
+            "label": "Halo",
+            "value": "8"
+          },
+          {
+            "label": "Mirage",
+            "value": "9"
+          },
+          {
+            "label": "Vortex",
+            "value": "10"
+          },
+          {
+            "label": "Osmosis",
+            "value": "11"
           }
         ],
         "order": 0

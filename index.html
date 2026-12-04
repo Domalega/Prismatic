@@ -1,13 +1,13 @@
 <!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prismatic — генератор обоев</title><style>
-*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08080b;color:#eee;font:13px system-ui,sans-serif}canvas{touch-action:none;display:block;width:100%;height:100%;position:absolute;inset:0}#panel{position:absolute;top:16px;right:16px;width:310px;max-height:calc(100% - 32px);overflow:auto;background:#13141beF;border:1px solid #44444f;border-radius:12px;padding:17px;box-shadow:0 12px 50px #0008}h1{font-size:21px;margin:0 0 3px}p{color:#b4b4bf;margin:0 0 14px;line-height:1.45}h2{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#a7a7b4;margin:16px 0 8px}label.row{display:grid;grid-template-columns:112px 1fr 36px;gap:6px;align-items:center;margin:8px 0}input[type=range]{width:100%;accent-color:#b3a5ff}output{text-align:right;font-variant-numeric:tabular-nums;color:#c7c7d0}button,select{background:#292a34;color:#eee;border:1px solid #464754;border-radius:6px;padding:8px;font:inherit;cursor:pointer}button:hover{background:#3b3d4c}select{width:100%}.buttons{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.buttons button{flex:1;white-space:nowrap}#swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}#swatches label{font-size:10px;text-align:center;color:#bbb}input[type=color]{display:block;width:100%;height:33px;border:none;padding:2px;background:transparent;cursor:pointer}#toggle{position:absolute;top:16px;left:16px;background:#15151dcc;z-index:2}#status{position:absolute;bottom:15px;left:15px;color:#eee;background:#111b;padding:6px 10px;border-radius:6px}#error{position:absolute;top:40%;left:10%;width:80%;background:#281520;padding:20px;white-space:pre-wrap;display:none}body.wallpaper #panel,body.wallpaper #toggle,body.wallpaper #status{display:none!important}#brushCursor{position:fixed;pointer-events:none;border:1px solid #fff9;border-radius:50%;box-shadow:0 0 0 1px #0008;z-index:3;display:none;transform:translate(-50%,-50%)}body.wallpaper #brushCursor{display:none!important}.hidden{display:none!important}@media(max-width:600px){#panel{width:270px;top:54px}}
-</style></head><body class="generator"><canvas id="art"></canvas><button id="toggle">Настройки · H</button><aside id="panel"><h1>Prismatic</h1><p>Процедурные обои</p><select id="layout"><option value="0">Wrapped — топография</option><option value="1">Eclipse — полумесяцы</option><option value="2">Aurora — северное сияние</option><option value="3">Orbit — орбиты</option><option value="4">Rift — разлом</option><option value="5">Tide — волны</option></select><h2>Палитра</h2><div class="buttons" id="palettes"></div><div id="swatches"></div><h2>Композиция</h2><div id="sliders"></div><label><input id="animate" type="checkbox"> Медленная анимация</label><div class="buttons"><button id="random">Вариация формы</button><button id="reset">Сброс</button></div><div class="buttons"><button id="randomAll">Случайный набор</button></div><label><input id="autoRandom" type="checkbox"> Автосмена композиции</label><div id="autoControls"></div><h2>Кисть деформации</h2><label><input id="brushEnabled" type="checkbox" checked> Редактировать холст</label><div id="brushControls"></div><div class="buttons"><button id="undoBrush">Отменить мазок</button><button id="clearBrush">Очистить</button></div><p style="font-size:11px">ЛКМ + движение — сдвиг линий. Shift + ЛКМ или ПКМ — восстановление. Ctrl+Z — отмена. Мазки сохраняются в браузере и PNG.</p><h2>Экспорт</h2><div class="buttons"><button id="qhd">PNG QHD</button><button id="uhd">PNG 4K</button></div><div class="buttons"><button id="config">project.json</button><button id="full">На весь экран</button></div><p style="margin:8px 0 0;font-size:11px">H — скрыть панель. PNG сохраняет текущий кадр. project.json — настройки для Wallpaper Engine.</p></aside><div id="status"></div><div id="error"></div><div id="brushCursor"></div>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08080b;color:#eee;font:13px system-ui,sans-serif}canvas{touch-action:none;display:block;width:100%;height:100%;position:absolute;inset:0}#panel{position:absolute;top:12px;right:12px;width:286px;max-height:calc(100% - 24px);overflow:auto;background:#13141bec;border:1px solid #3f4150;border-radius:12px;padding:12px;box-shadow:0 10px 34px #0008;backdrop-filter:blur(6px)}#panel::-webkit-scrollbar{width:8px}#panel::-webkit-scrollbar-thumb{background:#404353;border-radius:8px}h1{font-size:18px;line-height:1.15;margin:0 0 2px}p.subtle{color:#9fa4b8;margin:0 0 10px;line-height:1.35;font-size:11px}h2{font-size:10px;text-transform:uppercase;letter-spacing:1.2px;color:#98a0b8;margin:12px 0 6px}label.row{display:grid;grid-template-columns:82px 1fr 30px;gap:6px;align-items:center;margin:5px 0}label.row>span{font-size:12px;color:#d8dbea}input[type=range]{width:100%;accent-color:#b3a5ff}output{text-align:right;font-size:11px;font-variant-numeric:tabular-nums;color:#bcc2d8}button,select{background:#272936;color:#eee;border:1px solid #444857;border-radius:8px;padding:7px 8px;font:inherit;cursor:pointer;min-height:34px}button:hover,select:hover{background:#333647}button:focus,select:focus,input:focus{outline:1px solid #8db4ff;outline-offset:1px}select{width:100%}.compact-stack>*+*{margin-top:6px}.buttons{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.buttons button{flex:1;white-space:nowrap}#swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:4px}#swatches label{font-size:9px;text-align:center;color:#aeb3c6}input[type=color]{display:block;width:100%;height:28px;border:none;padding:1px;background:transparent;cursor:pointer}#toggle{position:absolute;top:12px;left:12px;background:#15151dcc;z-index:2;border-radius:10px;padding:8px 10px}#status{position:absolute;bottom:12px;left:12px;color:#eef;background:#111b;padding:6px 9px;border-radius:8px;font-size:11px}#error{position:absolute;top:40%;left:10%;width:80%;background:#281520;padding:20px;white-space:pre-wrap;display:none}body.wallpaper #panel,body.wallpaper #toggle,body.wallpaper #status{display:none!important}#brushCursor{position:fixed;pointer-events:none;border:1px solid #fff9;border-radius:50%;box-shadow:0 0 0 1px #0008;z-index:3;display:none;transform:translate(-50%,-50%)}body.wallpaper #brushCursor{display:none!important}.hidden{display:none!important}.checkrow{display:flex;align-items:center;gap:7px;margin:7px 0;color:#dbe0f4;font-size:12px}.checkrow input{margin:0}#helpBar{position:fixed;z-index:20;display:none;pointer-events:none;width:max-content;max-width:min(240px,calc(100vw - 16px));padding:8px 9px;border:1px solid #353a4f;border-radius:8px;background:#0e1220;color:#cdd5ef;font-size:11px;line-height:1.35;box-shadow:0 4px 16px #0006}#helpBar.show{display:block}body.wallpaper #helpBar{display:none!important}@media(max-width:600px){#panel{width:258px;top:48px;right:8px;padding:10px}#toggle{top:8px;left:8px}}
+</style></head><body class="generator"><canvas id="art"></canvas><button id="toggle" data-help="Показать или скрыть панель настроек. Горячая клавиша: H.">Панель · H</button><aside id="panel"><h1>Prismatic</h1><div class="compact-stack"><select id="layout" data-help="Выбор формы основного фона."><option value="0">Wrapped</option><option value="1">Eclipse</option><option value="2">Aurora</option><option value="3">Orbit</option><option value="4">Rift</option><option value="5">Tide</option><option value="6">Cascade</option><option value="7">Flux</option><option value="8">Halo</option><option value="9">Mirage</option><option value="10">Vortex</option><option value="11">Osmosis</option></select><select id="quickPreset" aria-label="Готовые сочетания" data-help="Быстрый выбор готовой связки формы и палитры."><option value="">Готовые сочетания…</option><option value="0">Cascade · Phosphor</option><option value="1">Flux · Iridescent</option><option value="2">Halo · Violet</option><option value="3">Mirage · Ice</option><option value="4">Vortex · Solar</option><option value="5">Osmosis · Acid</option></select></div><h2>Палитра</h2><div class="buttons" id="palettes"></div><div id="swatches"></div><h2>Композиция</h2><div id="sliders"></div><label class="checkrow" data-help="Плавно оживляет фон в реальном времени."><input id="animate" type="checkbox"><span>Медленная анимация</span></label><div class="buttons"><button id="random" data-help="Случайно меняет геометрию текущего стиля, не трогая палитру.">Вариация формы</button><button id="reset" data-help="Возвращает параметры и деформацию кистью к исходному состоянию.">Сброс</button></div><div class="buttons"><button id="randomAll" data-help="Случайно меняет и стиль, и палитру, и параметры.">Случайный набор</button></div><label class="checkrow" data-help="Автоматически переключает случайные варианты через заданный интервал."><input id="autoRandom" type="checkbox"><span>Автосмена композиции</span></label><div id="autoControls"></div><h2>Кисть деформации</h2><label class="checkrow" data-help="ЛКМ + движение — деформация. Shift + ЛКМ или ПКМ — восстановление. Ctrl+Z — отмена."><input id="brushEnabled" type="checkbox" checked><span>Редактировать холст</span></label><div id="brushControls"></div><div class="buttons"><button id="undoBrush" data-help="Отменяет последний мазок кистью. Также работает Ctrl+Z.">Отменить мазок</button><button id="clearBrush" data-help="Полностью убирает все деформации, сделанные кистью.">Очистить</button></div><h2>Экспорт</h2><div class="buttons"><button id="qhd" data-help="Экспорт текущего кадра в PNG 2560×1440.">PNG QHD</button><button id="uhd" data-help="Экспорт текущего кадра в PNG 3840×2160.">PNG 4K</button></div><div class="buttons"><button id="config" data-help="Сохраняет файл project.json с текущим набором свойств для Wallpaper Engine.">project.json</button><button id="full" data-help="Переключает полноэкранный режим предпросмотра.">На весь экран</button></div></aside><div id="helpBar" role="tooltip"></div><div id="status"></div><div id="error"></div><div id="brushCursor"></div>
 <script>
 'use strict';
 const base={layout:0,bg:'#08080b',c1:'#f02445',c2:'#00ed47',c3:'#0056ef',c4:'#30e4ff',c5:'#ad9bff',x:50,y:50,angle:50,curve:58,width:52,zoom:50,grain:27,density:0,blur:0,brightness:100,speed:20,fps:30,seed:28,animate:false,autoRandom:false,randomInterval:45};
 const ranges={x:['Сдвиг X',0,100],y:['Сдвиг Y',0,100],angle:['Наклон',0,100],curve:['Изгиб',0,100],width:['Ширина',0,100],zoom:['Масштаб',0,100],grain:['Зерно',0,100],density:['Плотность точек',-100,100],blur:['Размытие',0,100],brightness:['Яркость',0,120],speed:['Скорость',1,100],fps:['FPS',15,60],seed:['Вариация',0,100],randomInterval:['Интервал, сек.',10,180]};
-const layouts=['Wrapped','Eclipse','Aurora','Orbit','Rift','Tide'];
+const layouts=['Wrapped','Eclipse','Aurora','Orbit','Rift','Tide','Cascade','Flux','Halo','Mirage','Vortex','Osmosis'];const helpText={layout:'Выбор формы основного фона.',quickPreset:'Быстрый выбор готовой связки формы и палитры.',bg:'Цвет фона.',c1:'Первый акцентный цвет.',c2:'Второй акцентный цвет.',c3:'Третий акцентный цвет.',c4:'Четвёртый акцентный цвет.',c5:'Пятый акцентный цвет.',x:'Смещение композиции по горизонтали.',y:'Смещение композиции по вертикали.',angle:'Поворот и наклон композиции.',curve:'Степень изгиба формы.',width:'Толщина или ширина основных полос.',zoom:'Общий масштаб рисунка.',grain:'Сила текстуры и зернистости.',density:'Плотность точечной текстуры.',blur:'Сила размытия.',brightness:'Общая яркость.',speed:'Скорость анимации.',fps:'Ограничение частоты кадров.',seed:'Внутренняя вариация узора.',randomInterval:'Интервал автосмены в секундах.',animate:'Включает плавную анимацию.',autoRandom:'Автоматически переключает случайные варианты.',brushRadius:'Размер кисти деформации.',brushStrength:'Сила деформации кисти.'};
 const colors={bg:'Фон',c1:'1',c2:'2',c3:'3',c4:'4',c5:'5'};
-const palettes={'RGB':['#08080b','#f02445','#00ed47','#0056ef','#30e4ff','#ad9bff'],'Crimson':['#030104','#b70830','#ef174b','#fa5c9b','#ffc3d5','#fff5f9'],'Violet':['#080510','#d12296','#6d38ef','#235bff','#46dafa','#c1abff'],'Ice':['#03080c','#1733ac','#197fff','#10e3ce','#91f9ff','#ebffff'],'Solar':['#090508','#a51a25','#f95632','#ffac30','#ffe176','#fff0d4'],'Acid':['#070a08','#2c175f','#4455f9','#00cbb0','#9efd30','#f1ffa2'],'Rose':['#080509','#581438','#b51a64','#f54a91','#ffaaa8','#fff0e8']};
+const palettes={'Phosphor':['#1b1b1d', '#4b2c99', '#769dff', '#778f29', '#c5f3e8', '#f4d786'],'Iridescent':['#1c1b20', '#a24a4b', '#22d951', '#4e7efb', '#a1f3fc', '#bd9df6'],'RGB':['#08080b','#f02445','#00ed47','#0056ef','#30e4ff','#ad9bff'],'Crimson':['#030104','#b70830','#ef174b','#fa5c9b','#ffc3d5','#fff5f9'],'Violet':['#080510','#d12296','#6d38ef','#235bff','#46dafa','#c1abff'],'Ice':['#03080c','#1733ac','#197fff','#10e3ce','#91f9ff','#ebffff'],'Solar':['#090508','#a51a25','#f95632','#ffac30','#ffe176','#fff0d4'],'Acid':['#070a08','#2c175f','#4455f9','#00cbb0','#9efd30','#f1ffa2'],'Rose':['#080509','#581438','#b51a64','#f54a91','#ffaaa8','#fff0e8']};
 const isWallpaper=document.body.classList.contains('wallpaper');let state={...base};if(!isWallpaper){try{Object.assign(state,JSON.parse(localStorage.getItem('prismatic-v1')||'{}'))}catch(e){}}
 let dirty=true,paused=false,hostFPS=60,time=0,lastDraw=0,lastTick=0,randomElapsed=0;
 function rgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)}
@@ -50,7 +50,7 @@ else if(uLayout<4.5){
  col=max(palette((d-gap)/w-.06)*s(-.10,.02,d-gap),uBg);
  vec3 other=palette((-d-gap)/(w*.78)-.06);col=max(col,mix(uBg,other,s(-.08,.015,-d-gap))*.78);
 }
-else{
+else if(uLayout<5.5){
  // Tide: broad, low, layered topographic waves with negative space.
  float c=mix(.035,.22,uCurve);float w=mix(.065,.24,uWidth);
  float f=.27+c*sin(p.x*2.7+phase*.8+t*.15)+.045*sin(p.x*5.4-phase+t*.1);
@@ -59,6 +59,71 @@ else{
  float g=f+.22+.045*cos(p.x*3.9+phase);
  float band=1.-s(.015,.10,abs(p.y-g));
  col=mix(col,uBg,band*.86);
+}
+// The six additional compositions use a shared contour palette.
+// IDs 0–5 are unchanged for saved settings and Wallpaper Engine.
+else if(uLayout<6.5){
+ // Cascade: a receding stack of soft, tapered arches.
+ float w=mix(.65,1.35,uWidth), c=mix(.65,1.4,uCurve);
+ float d=-1.;
+ for(int i=0;i<5;i++){
+  float j=float(i), k=pow(.67,j);
+  float cy=-.49+.89*(1.-pow(.73,j));
+  float x=(p.x-.045*sin(phase+j*.7+t*.18)*j)/(.94*k);
+  float arch=cy+.235*k*c*pow(abs(x),1.85);
+  float thick=.115*k*w*pow(max(0.,1.-x*x),.65);
+  float v=(thick-abs(p.y-arch))/(.115*k*w);
+  v=min(v,(1.-abs(x))*2.2);
+  d=max(d,v);
+ }
+ col=palette(d*.44-.018);
+}
+else if(uLayout<7.5){
+ // Flux: broad organic islands with flowing spectral contours.
+ vec2 q=p*mix(2.1,3.8,uCurve);
+ float ph=phase*.55+t*.16;
+ q+=.34*vec2(sin(q.y*1.1+ph),sin(q.x*.9-ph));
+ float f=sin(q.x+q.y*.77+ph)+.85*cos(q.y*1.53-q.x*.35-ph*.67)+.47*sin(q.x*1.6-q.y*.7+ph*.4);
+ float d=(f+.17)/mix(2.4,1.05,uWidth);
+ col=palette(d*.31);
+}
+else if(uLayout<8.5){
+ // Halo: a luminous warped annulus with a dark core.
+ vec2 q=p-vec2(.07*sin(phase),-.025);
+ float a=atan(q.y,q.x+.00001), r=length(q);
+ float radius=.36+.105*uCurve*sin(a*3.+phase+t*.22)+.04*sin(a*5.-phase*.5);
+ float w=mix(.075,.24,uWidth);
+ float d=1.-abs(r-radius)/w;
+ col=palette(d*.44-.025);
+}
+else if(uLayout<9.5){
+ // Mirage: broad folded bands, with dark pockets between folds.
+ vec2 q=rot(-.36)*p;
+ float c=mix(.07,.31,uCurve), w=mix(.09,.25,uWidth);
+ float f=q.y+c*sin(q.x*3.1+phase*.6+t*.2)+c*.28*cos(q.x*6.5-phase);
+ float fold=cos(f*12.0+1.25*sin(q.x*2.9-phase));
+ float envelope=1.-.55*s(.27,.75,abs(q.x+.12));
+ float d=(fold-mix(.65,-.13,uWidth))*envelope;
+ col=palette(d*.40*w/.17);
+}
+else if(uLayout<10.5){
+ // Vortex: chromatic spiral arms flowing into a soft dark eye.
+ vec2 q=p-vec2(.08*sin(phase),.025*cos(phase));
+ float r=length(q), a=atan(q.y,q.x+.00001);
+ float twist=mix(3.2,9.0,uCurve);
+ float f=cos(2.*a-twist*r+phase+t*.22+.26*sin(a*3.));
+ float d=(f-mix(.60,-.12,uWidth))*.45;
+ float envelope=s(.045,.15,r)*(1.-s(.58,1.12,r));
+ col=mix(uBg,palette(d),envelope);
+}
+else{
+ // Osmosis: irregular fused cells with chromatic boundary gradients.
+ vec2 q=p*mix(1.7,2.7,uCurve);
+ float ph=phase*.6+t*.16;
+ q+=.23*vec2(sin(q.y*2.+ph),cos(q.x*1.6-ph));
+ float f=sin(q.x*2.3+ph)*cos(q.y*2.55-ph*.4)+.43*sin(q.x*1.4-q.y*2.0+ph);
+ float d=(.68-abs(f))/mix(1.55,.65,uWidth);
+ col=palette(d*.48-.045);
 }
 float density=clamp(uDensity,-1.,1.);float dotSize=mix(1.,3.,max(0.,-density));vec2 cell=floor(gl_FragCoord.xy/dotSize);float occupancy=mix(.55,1.,max(0.,density))*mix(1.,.12,max(0.,-density));float grain=(hash(cell)-.5)*step(hash(cell+vec2(71.37,19.19)),occupancy);float lum=dot(col,vec3(.2126,.7152,.0722));col*=uBright;col+=grain*(.004+uGrain*.075)*(.28+.72*sqrt(max(lum,0.)));gl_FragColor=vec4(clamp(col,0.,1.),1.);}`;
 const blurFragment=`precision highp float;
@@ -100,15 +165,42 @@ function dab(x,y,dx,dy,aspect,erase){const r=brushRadius/100,rx=r/aspect,ry=r,N=
 function moveBrush(a,b,erase){const aspect=innerWidth/Math.max(1,innerHeight),dx=b.x-a.x,dy=b.y-a.y,dist=Math.hypot(dx*aspect,dy),n=Math.max(1,Math.ceil(dist/(brushRadius/100*.24)));for(let i=1;i<=n;i++)dab(a.x+dx*i/n,a.y+dy*i/n,dx/n,dy/n,aspect,erase);warpDirty();brushChanged=true;}
 function brushPoint(e){const rect=$('art').getBoundingClientRect();return {x:(e.clientX-rect.left)/rect.width,y:(e.clientY-rect.top)/rect.height};}
 function cursor(e){const c=$('brushCursor');if(!$('brushEnabled').checked||isWallpaper){c.style.display='none';return;}const diameter=2*innerHeight*brushRadius/100;c.style.cssText='display:block;width:'+diameter+'px;height:'+diameter+'px;left:'+e.clientX+'px;top:'+e.clientY+'px';}
-function setupBrush(){for(const [id,label,min,max,value,set] of [['brushRadius','Радиус, %',2,30,10,v=>brushRadius=v],['brushStrength','Сила, %',1,200,100,v=>brushStrength=v]]){const l=document.createElement('label');l.className='row';const a=document.createElement('span');a.textContent=label;const i=document.createElement('input');i.id=id;i.type='range';i.min=min;i.max=max;i.value=value;const o=document.createElement('output');o.textContent=value;i.oninput=()=>{set(Number(i.value));o.textContent=i.value;};l.append(a,i,o);$('brushControls').append(l);}
+function setupBrush(){for(const [id,label,min,max,value,set] of [['brushRadius','Радиус, %',2,30,10,v=>brushRadius=v],['brushStrength','Сила, %',1,200,100,v=>brushStrength=v]]){const l=document.createElement('label');l.className='row';const a=document.createElement('span');a.textContent=label;const i=document.createElement('input');i.id=id;i.type='range';i.min=min;i.max=max;i.value=value;const o=document.createElement('output');o.textContent=value;i.oninput=()=>{set(Number(i.value));o.textContent=i.value;};l.append(a,i,o);$('brushControls').append(l);bindHelp(i,helpText[id]);bindHelp(a,helpText[id]);}
 $('undoBrush').onclick=undoWarp;$('clearBrush').onclick=clearWarp;if(isWallpaper)return;const art=$('art');art.addEventListener('pointerdown',e=>{if(!$('brushEnabled').checked||![0,2].includes(e.button)||activeBrush)return;e.preventDefault();rememberWarp();brushChanged=false;activeBrush={id:e.pointerId,point:brushPoint(e),erase:e.button===2||e.shiftKey};art.setPointerCapture(e.pointerId);cursor(e);if(activeBrush.erase){const p=activeBrush.point;dab(p.x,p.y,0,0,innerWidth/Math.max(1,innerHeight),true);warpDirty();brushChanged=true;}});art.addEventListener('pointermove',e=>{cursor(e);if(!activeBrush||e.pointerId!==activeBrush.id)return;const p=brushPoint(e);moveBrush(activeBrush.point,p,activeBrush.erase||e.shiftKey);activeBrush.point=p;});const end=e=>{if(!activeBrush||e.pointerId!==activeBrush.id)return;activeBrush=null;if(brushChanged)saveWarp();else warpHistory.pop();};for(const ev of ['pointerup','pointercancel','lostpointercapture'])art.addEventListener(ev,end);art.addEventListener('pointerleave',()=>{$('brushCursor').style.display='none';});art.addEventListener('contextmenu',e=>{if($('brushEnabled').checked)e.preventDefault();});$('panel').addEventListener('pointerenter',()=>{$('brushCursor').style.display='none';});window.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!['INPUT','TEXTAREA'].includes(document.activeElement?.tagName)){e.preventDefault();undoWarp();}});}
 setupBrush();function sync(){if(!$('layout'))return;$('layout').value=state.layout;$('animate').checked=state.animate;$('autoRandom').checked=state.autoRandom;for(const k of Object.keys(colors)){if($(k))$(k).value=state[k];}for(const k of Object.keys(ranges)){if($(k)){$(k).value=state[k];$('out'+k).textContent=state[k];}}}
+function bindHelp(el,msg){if(el&&msg)el.dataset.help=msg;}
+function wireStaticHelp(){
+ if(isWallpaper)return;
+ const bar=$('helpBar');let target=null,timer=0;
+ function hide(){clearTimeout(timer);target=null;bar.classList.remove('show');}
+ function place(el){
+  if(!el.isConnected||!el.getClientRects().length)return hide();
+  const r=el.getBoundingClientRect();bar.textContent=el.dataset.help;bar.classList.add('show');
+  const w=bar.offsetWidth,h=bar.offsetHeight,p=8;
+  let x=r.left-w-p,y=r.top+(r.height-h)/2;
+  if(x<p){if(r.right+w+p<=innerWidth-p)x=r.right+p;else{x=r.left;y=r.top-h-p;if(y<p)y=r.bottom+p;}}
+  bar.style.left=Math.max(p,Math.min(innerWidth-w-p,x))+'px';bar.style.top=Math.max(p,Math.min(innerHeight-h-p,y))+'px';
+ }
+ function schedule(el){if(!el||target===el)return;hide();target=el;timer=setTimeout(()=>{if(target===el)place(el);},400);}
+ const owner=e=>e instanceof Element?e.closest('[data-help]'):null;
+ document.addEventListener('pointerover',e=>{if(e.pointerType==='touch'||e.buttons)return;const el=owner(e.target);if(el)schedule(el);else hide();});
+ document.addEventListener('pointerout',e=>{if(owner(e.target)!==owner(e.relatedTarget))hide();});
+ document.addEventListener('focusin',e=>{if(e.target.matches(':focus-visible'))schedule(owner(e.target));});
+ document.addEventListener('focusout',hide);
+ document.addEventListener('pointerdown',hide,true);
+ document.addEventListener('scroll',hide,true);
+ window.addEventListener('resize',hide);
+ window.addEventListener('blur',hide);
+ window.addEventListener('keydown',e=>{if(e.key==='Escape'||e.key.toLowerCase()==='h')hide();});
+}
 function config(){let props={},order=0;const put=(k,p)=>props[k]={...p,order:order++};put('layout',{text:'Композиция',type:'combo',value:String(state.layout),options:layouts.map((label,i)=>({label,value:String(i)}))});for(const [k,name] of Object.entries(colors))put(k,{text:k==='bg'?'Цвет фона':'Цвет '+name,type:'color',value:rgb(state[k]).map(x=>x.toFixed(5)).join(' ')});for(const [k,[name,min,max]] of Object.entries(ranges))put(k,{text:name,type:'slider',value:state[k],min,max,precision:0});put('animate',{text:'Анимация',type:'bool',value:state.animate});put('autoRandom',{text:'Автосмена композиции',type:'bool',value:state.autoRandom});return {title:'Prismatic — 2.1',description:'Настраиваемые цветовые градиенты и геометрия.',type:'web',file:'index.html',preview:'preview.jpg',general:{properties:props}};}
 window.prismatic={config,getState:()=>({...state}),randomize:()=>randomAll(),set(k,v){change(k,v);sync();},render(w,h){const c=document.createElement('canvas'),r=renderer(c);r.draw(w,h,time);const url=c.toDataURL('image/png');r.gl.getExtension('WEBGL_lose_context')?.loseContext();return url;}};
 function download(url,name){const a=document.createElement('a');a.href=url;a.download=name;a.click();}function exportPNG(w,h){try{download(window.prismatic.render(w,h),`Prismatic_${w}x${h}.png`);$('status').textContent=`PNG ${w}×${h} готов`;}catch(e){$('status').textContent=e.message;}}
-for(const [k,name] of Object.entries(colors)){const l=document.createElement('label');l.textContent=name;const i=document.createElement('input');i.type='color';i.id=k;i.addEventListener('input',()=>change(k,i.value));l.append(i);$('swatches').append(l);}
-for(const [k,[name,min,max]] of Object.entries(ranges)){const l=document.createElement('label');l.className='row';const span=document.createElement('span');span.textContent=name;const i=document.createElement('input');i.type='range';i.id=k;i.min=min;i.max=max;i.step=1;const o=document.createElement('output');o.id='out'+k;i.addEventListener('input',()=>{change(k,Number(i.value));o.textContent=i.value;});l.append(span,i,o);$(k==='randomInterval'?'autoControls':'sliders').append(l);}
-for(const [name,values] of Object.entries(palettes)){const b=document.createElement('button');b.textContent=name;b.onclick=()=>{Object.keys(colors).forEach((k,i)=>change(k,values[i]));sync();};$('palettes').append(b);}
+for(const [k,name] of Object.entries(colors)){const l=document.createElement('label');l.textContent=name;const i=document.createElement('input');i.type='color';i.id=k;i.addEventListener('input',()=>change(k,i.value));l.append(i);$('swatches').append(l);bindHelp(i,helpText[k]);bindHelp(l,helpText[k]);}
+for(const [k,[name,min,max]] of Object.entries(ranges)){const l=document.createElement('label');l.className='row';const span=document.createElement('span');span.textContent=name;const i=document.createElement('input');i.type='range';i.id=k;i.min=min;i.max=max;i.step=1;const o=document.createElement('output');o.id='out'+k;i.addEventListener('input',()=>{change(k,Number(i.value));o.textContent=i.value;});l.append(span,i,o);$(k==='randomInterval'?'autoControls':'sliders').append(l);bindHelp(i,helpText[k]);bindHelp(span,helpText[k]);}
+for(const [name,values] of Object.entries(palettes)){const b=document.createElement('button');b.textContent=name;b.onclick=()=>{Object.keys(colors).forEach((k,i)=>change(k,values[i]));sync();};$('palettes').append(b);bindHelp(b,'Применить палитру '+name+'.');}
+const quickPresets=[['Phosphor',28,58,52],['Iridescent',28,55,60],['Violet',37,65,58],['Ice',53,62,54],['Solar',15,66,50],['Acid',76,48,57]];
+$('quickPreset').onchange=e=>{if(e.target.value==='')return;const i=Number(e.target.value),[pal,seed,curve,width]=quickPresets[i];for(const [k,v] of Object.entries({layout:i+6,seed,curve,width,x:50,y:50,angle:50,zoom:50,grain:27,density:0,blur:0,brightness:100}))change(k,v);Object.keys(colors).forEach((k,j)=>change(k,palettes[pal][j]));sync();e.target.value='';};
 function rnd(a,b){return Math.round(a+Math.random()*(b-a));}
 function randomAll(){
  const mode=(state.layout+1+rnd(0,layouts.length-2))%layouts.length;change('layout',mode);
@@ -116,7 +208,7 @@ function randomAll(){
  for(const [k,v] of Object.entries({x:rnd(40,60),y:rnd(40,60),angle:rnd(28,72),curve:rnd(30,85),width:rnd(30,78),zoom:rnd(38,67),grain:rnd(7,38),density:rnd(-35,60),blur:rnd(0,32),brightness:rnd(82,110),seed:rnd(0,100)}))change(k,v);
  randomElapsed=0;sync();
 }
-$('randomAll').onclick=randomAll;$('autoRandom').onchange=e=>change('autoRandom',e.target.checked);
+wireStaticHelp();bindHelp($('layout'),helpText.layout);bindHelp($('quickPreset'),helpText.quickPreset);$('randomAll').onclick=randomAll;$('autoRandom').onchange=e=>change('autoRandom',e.target.checked);
 $('layout').onchange=e=>change('layout',Number(e.target.value));$('animate').onchange=e=>change('animate',e.target.checked);$('random').onclick=()=>{for(const k of ['seed','angle','curve','x','y','width'])change(k,Math.round(k==='seed'?Math.random()*100:28+Math.random()*44));sync();};$('reset').onclick=()=>{clearWarp();for(const [k,v] of Object.entries(base))change(k,v);time=0;sync();};$('qhd').onclick=()=>exportPNG(2560,1440);$('uhd').onclick=()=>exportPNG(3840,2160);$('config').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(config(),null,2)],{type:'application/json'}));download(url,'project.json');setTimeout(()=>URL.revokeObjectURL(url),2000);};$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();function toggle(){$('panel').classList.toggle('hidden');$('toggle').classList.toggle('hidden',$('panel').classList.contains('hidden'));} $('toggle').onclick=toggle;window.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='h'&&!isWallpaper)toggle();});sync();
 function frame(now){requestAnimationFrame(frame);const dt=lastTick?Math.min((now-lastTick)/1000,.1):0;lastTick=now;if(paused)return;if(state.autoRandom){randomElapsed+=dt;if(randomElapsed>=state.randomInterval)randomAll();}if(state.animate)time+=dt*state.speed/20;const w=Math.round(innerWidth*devicePixelRatio),h=Math.round(innerHeight*devicePixelRatio);if((dirty||state.animate)&&now-lastDraw>=1000/Math.min(hostFPS,state.fps)||R.gl.canvas.width!==w||R.gl.canvas.height!==h){R.draw(w,h,time);dirty=false;lastDraw=now;if(!isWallpaper)$('status').textContent=`${w} × ${h} · ${state.animate?'анимация':'статика'}`;}}
 try{R=renderer($('art'));requestAnimationFrame(frame);}catch(e){$('error').style.display='block';$('error').textContent=e.message;}
