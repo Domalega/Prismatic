@@ -1,0 +1,193 @@
+"use strict";
+
+const isWallpaper = document.body.classList.contains("wallpaper");
+const art = $("art");
+let state = loadSettings(isWallpaper);
+let dirty = true;
+let paused = false;
+let hostFPS = 60;
+let time = 0;
+let lastDraw = 0;
+let lastTick = 0;
+let randomElapsed = 0;
+let renderer;
+const brush = createBrush(art, !isWallpaper, () => {
+  dirty = true;
+});
+
+function updateSettings(values) {
+  const patch = normalizeSettings(values);
+  if ("autoRandom" in patch || "randomInterval" in patch) randomElapsed = 0;
+  state = { ...state, ...patch };
+  dirty = true;
+  if (isWallpaper) return;
+  try {
+    localStorage.setItem(storageKey, JSON.stringify(state));
+  } catch {
+    // The editor remains usable without local storage.
+  }
+  syncStudio(state);
+}
+
+function randomBetween(min, max) {
+  return min + Math.floor(Math.random() * (max - min + 1));
+}
+
+function randomForm() {
+  const values = { seed: randomBetween(0, 100) };
+  for (const key of ["angle", "curve", "x", "y", "width"])
+    values[key] = randomBetween(28, 72);
+  updateSettings(values);
+}
+
+function randomComposition() {
+  const layout =
+    (state.layout + randomBetween(1, layouts.length - 1)) % layouts.length;
+  const choices = Object.values(palettes);
+  const monochrome = !state.monochrome && randomBetween(0, 2) === 0;
+  updateSettings({
+    ...colorValues(choices[randomBetween(0, choices.length - 1)]),
+    layout,
+    monochrome,
+    x: randomBetween(40, 60),
+    y: randomBetween(40, 60),
+    angle: randomBetween(28, 72),
+    curve: randomBetween(30, 85),
+    width: randomBetween(30, 78),
+    zoom: randomBetween(38, 67),
+    grain: randomBetween(7, 45),
+    density: randomBetween(-35, 75),
+    blur: randomBetween(0, 32),
+    brightness: randomBetween(82, 110),
+    seed: randomBetween(0, 100),
+  });
+  randomElapsed = 0;
+}
+
+function resetStudio() {
+  brush.clear();
+  time = 0;
+  updateSettings(studioDefaults);
+}
+
+function renderPNG(width, height) {
+  if (
+    !Number.isInteger(width) ||
+    !Number.isInteger(height) ||
+    width < 1 ||
+    height < 1
+  ) {
+    throw Error("Укажите целые положительные ширину и высоту.");
+  }
+  if (width * height > 7680 * 4320) {
+    throw Error("Уменьшите разрешение до 33 177 600 пикселей или меньше.");
+  }
+  const canvas = document.createElement("canvas");
+  const exporter = createRenderer(canvas, brush);
+  try {
+    const gl = exporter.gl;
+    const [maxWidth, maxHeight] = gl.getParameter(gl.MAX_VIEWPORT_DIMS);
+    const maxBuffer = gl.getParameter(gl.MAX_RENDERBUFFER_SIZE);
+    const maxTexture = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+    const maxSide =
+      state.blur > 0 ? Math.min(maxBuffer, maxTexture) : maxBuffer;
+    if (
+      width > Math.min(maxWidth, maxSide) ||
+      height > Math.min(maxHeight, maxSide)
+    ) {
+      throw Error("Это разрешение превышает возможности WebGL на устройстве.");
+    }
+    exporter.draw(width, height, time, state);
+    if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== height) {
+      throw Error("Браузер не смог создать изображение такого размера.");
+    }
+    const url = canvas.toDataURL("image/png");
+    if (url === "data:,")
+      throw Error("Браузер не смог закодировать изображение.");
+    return url;
+  } finally {
+    exporter.dispose();
+  }
+}
+
+window.prismatic = {
+  config: () => wallpaperConfig(state, brush.serialize()),
+  getState: () => ({ ...state }),
+  randomize: randomComposition,
+  set: (key, value) => updateSettings({ [key]: value }),
+  render: renderPNG,
+};
+
+window.wallpaperPropertyListener = {
+  applyUserProperties(properties) {
+    if (isWallpaper && properties.prismaticwarp) {
+      brush.load(properties.prismaticwarp.value);
+    }
+    updateSettings(wallpaperSettings(properties));
+  },
+  applyGeneralProperties(properties) {
+    if (properties.fps) hostFPS = Number(properties.fps.value) || 60;
+  },
+  setPaused(value) {
+    paused = value;
+    dirty = true;
+  },
+};
+
+function showRenderError(message) {
+  const error = $("error");
+  error.textContent = message;
+  error.hidden = false;
+}
+
+function frame(now) {
+  const elapsed = lastTick ? Math.min((now - lastTick) / 1000, 0.1) : 0;
+  lastTick = now;
+  if (!paused) {
+    if (state.autoRandom) {
+      randomElapsed += elapsed;
+      if (randomElapsed >= state.randomInterval) randomComposition();
+    }
+    if (state.animate) time += (elapsed * state.speed) / 20;
+
+    const width = Math.max(1, Math.round(art.clientWidth * devicePixelRatio));
+    const height = Math.max(1, Math.round(art.clientHeight * devicePixelRatio));
+    const resized = art.width !== width || art.height !== height;
+    if (
+      resized ||
+      ((dirty || state.animate) &&
+        now - lastDraw >= 1000 / Math.min(hostFPS, state.fps))
+    ) {
+      try {
+        renderer.draw(width, height, time, state);
+      } catch (error) {
+        showRenderError(error.message);
+        return;
+      }
+      dirty = false;
+      lastDraw = now;
+    }
+  }
+  requestAnimationFrame(frame);
+}
+
+if (!isWallpaper) setupStudio();
+art.addEventListener("webglcontextlost", (event) => {
+  event.preventDefault();
+  paused = true;
+  showRenderError(
+    "Соединение с WebGL потеряно. Холст восстановится после переподключения.",
+  );
+});
+art.addEventListener("webglcontextrestored", () => {
+  renderer = createRenderer(art, brush);
+  $("error").hidden = true;
+  paused = false;
+  dirty = true;
+});
+try {
+  renderer = createRenderer(art, brush);
+  requestAnimationFrame(frame);
+} catch (error) {
+  showRenderError(error.message);
+}

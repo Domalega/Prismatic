@@ -1,6 +1,6 @@
 {
-  "title": "Prismatic — 2.1",
-  "description": "Настраиваемые цветовые градиенты и геометрия.",
+  "title": "Prismatic",
+  "description": "Процедурный генератор абстрактных обоев.",
   "type": "web",
   "file": "index.html",
   "preview": "preview.jpg",
@@ -12,94 +12,98 @@
         "value": "0",
         "options": [
           {
-            "label": "Wrapped",
+            "label": "Обёртка",
             "value": "0"
           },
           {
-            "label": "Eclipse",
+            "label": "Затмение",
             "value": "1"
           },
           {
-            "label": "Aurora",
+            "label": "Сияние",
             "value": "2"
           },
           {
-            "label": "Orbit",
+            "label": "Орбита",
             "value": "3"
           },
           {
-            "label": "Rift",
+            "label": "Разлом",
             "value": "4"
           },
           {
-            "label": "Tide",
+            "label": "Прилив",
             "value": "5"
           },
           {
-            "label": "Cascade",
+            "label": "Каскад",
             "value": "6"
           },
           {
-            "label": "Flux",
+            "label": "Поток",
             "value": "7"
           },
           {
-            "label": "Halo",
+            "label": "Гало",
             "value": "8"
           },
           {
-            "label": "Mirage",
+            "label": "Мираж",
             "value": "9"
           },
           {
-            "label": "Vortex",
+            "label": "Вихрь",
             "value": "10"
           },
           {
-            "label": "Osmosis",
+            "label": "Осмос",
             "value": "11"
+          },
+          {
+            "label": "Солнечная корона",
+            "value": "12"
           }
         ],
         "order": 0
       },
       "bg": {
-        "text": "Цвет фона",
+        "text": "Фон",
         "type": "color",
         "value": "0.03137 0.03137 0.04314",
         "order": 1
       },
       "c1": {
-        "text": "Цвет 1",
+        "text": "Акцент 1",
         "type": "color",
         "value": "0.94118 0.14118 0.27059",
         "order": 2
       },
       "c2": {
-        "text": "Цвет 2",
+        "text": "Акцент 2",
         "type": "color",
         "value": "0.00000 0.92941 0.27843",
         "order": 3
       },
       "c3": {
-        "text": "Цвет 3",
+        "text": "Акцент 3",
         "type": "color",
         "value": "0.00000 0.33725 0.93725",
         "order": 4
       },
       "c4": {
-        "text": "Цвет 4",
+        "text": "Акцент 4",
         "type": "color",
         "value": "0.18824 0.89412 1.00000",
         "order": 5
       },
       "c5": {
-        "text": "Цвет 5",
+        "text": "Акцент 5",
         "type": "color",
         "value": "0.67843 0.60784 1.00000",
         "order": 6
       },
       "x": {
-        "text": "Сдвиг X",
+        "text": "Смещение по X",
         "type": "slider",
         "value": 50,
         "min": 0,
@@ -108,7 +112,7 @@
         "order": 7
       },
       "y": {
-        "text": "Сдвиг Y",
+        "text": "Смещение по Y",
         "type": "slider",
         "value": 50,
         "min": 0,
@@ -152,19 +156,28 @@
         "precision": 0,
         "order": 12
       },
-      "grain": {
-        "text": "Зерно",
+      "seed": {
+        "text": "Вариация узора",
         "type": "slider",
-        "value": 27,
+        "value": 28,
         "min": 0,
         "max": 100,
         "precision": 0,
         "order": 13
       },
-      "blur": {
-        "text": "Размытие",
+      "density": {
+        "text": "Плотность точек",
         "type": "slider",
         "value": 0,
+        "min": -100,
+        "max": 100,
+        "precision": 0,
+        "order": 14
+      },
+      "grain": {
+        "text": "Зернистость",
+        "type": "slider",
+        "value": 27,
         "min": 0,
         "max": 100,
         "precision": 0,
@@ -179,6 +192,15 @@
         "precision": 0,
         "order": 16
       },
+      "blur": {
+        "text": "Размытие",
+        "type": "slider",
+        "value": 0,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "order": 17
+      },
       "speed": {
         "text": "Скорость",
         "type": "slider",
@@ -186,23 +208,14 @@
         "min": 1,
         "max": 100,
         "precision": 0,
-        "order": 17
+        "order": 18
       },
       "fps": {
-        "text": "FPS",
+        "text": "Кадров в секунду",
         "type": "slider",
         "value": 30,
         "min": 15,
         "max": 60,
-        "precision": 0,
-        "order": 18
-      },
-      "seed": {
-        "text": "Вариация",
-        "type": "slider",
-        "value": 28,
-        "min": 0,
-        "max": 100,
         "precision": 0,
         "order": 19
       },
@@ -227,14 +240,18 @@
         "value": false,
         "order": 22
       },
-      "density": {
-        "text": "Плотность точек",
-        "type": "slider",
-        "value": 0,
-        "min": -100,
-        "max": 100,
-        "precision": 0,
-        "order": 14
+      "monochrome": {
+        "text": "Чёрно-белый фильтр",
+        "type": "bool",
+        "value": false,
+        "order": 23
+      },
+      "prismaticwarp": {
+        "text": "Деформация кистью",
+        "type": "textinput",
+        "condition": "false",
+        "value": "",
+        "order": 24
       }
     }
   }

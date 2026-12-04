@@ -1,0 +1,207 @@
+"use strict";
+
+function createRenderer(canvas, brush) {
+  const gl = canvas.getContext("webgl", {
+    alpha: false,
+    antialias: false,
+    preserveDrawingBuffer: true,
+  });
+  if (!gl)
+    throw Error("WebGL недоступен. Включите аппаратное ускорение в браузере.");
+  function sh(type, src) {
+    const s = gl.createShader(type);
+    gl.shaderSource(s, src);
+    gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+      throw Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const vs = sh(gl.VERTEX_SHADER, vertex);
+  function program(src) {
+    const p = gl.createProgram();
+    const f = sh(gl.FRAGMENT_SHADER, src);
+    gl.attachShader(p, vs);
+    gl.attachShader(p, f);
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS))
+      throw Error(gl.getProgramInfoLog(p));
+    gl.deleteShader(f);
+    return p;
+  }
+  const pr = program(fragment),
+    bp = program(blurFragment);
+  gl.deleteShader(vs);
+  const b = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, b);
+  gl.bufferData(
+    gl.ARRAY_BUFFER,
+    new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
+    gl.STATIC_DRAW,
+  );
+  const loc = {};
+  for (const k of [
+    "Res",
+    "Time",
+    "Layout",
+    "X",
+    "Y",
+    "Angle",
+    "Curve",
+    "Width",
+    "Zoom",
+    "Grain",
+    "Density",
+    "Mono",
+    "Warp",
+    "Bright",
+    "Seed",
+    "Bg",
+    "C1",
+    "C2",
+    "C3",
+    "C4",
+    "C5",
+  ])
+    loc[k] = gl.getUniformLocation(pr, "u" + k);
+  const bl = {
+    res: gl.getUniformLocation(bp, "uRes"),
+    step: gl.getUniformLocation(bp, "uStep"),
+    image: gl.getUniformLocation(bp, "uImage"),
+  };
+  const attrs = new Map([
+    [pr, gl.getAttribLocation(pr, "a")],
+    [bp, gl.getAttribLocation(bp, "a")],
+  ]);
+  function use(p) {
+    gl.useProgram(p);
+    gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    const a = attrs.get(p);
+    gl.enableVertexAttribArray(a);
+    gl.vertexAttribPointer(a, 2, gl.FLOAT, false, 0, 0);
+  }
+  function createLinearTexture() {
+    const texture = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return texture;
+  }
+  gl.activeTexture(gl.TEXTURE1);
+  const warpTex = createLinearTexture();
+  let warpUploaded = -1;
+  let targets = [],
+    tw = 0,
+    th = 0;
+  function release() {
+    for (const q of targets) {
+      gl.deleteFramebuffer(q.f);
+      gl.deleteTexture(q.t);
+    }
+    targets = [];
+    tw = th = 0;
+  }
+  function target(w, h) {
+    const t = createLinearTexture();
+    gl.texImage2D(
+      gl.TEXTURE_2D,
+      0,
+      gl.RGBA,
+      w,
+      h,
+      0,
+      gl.RGBA,
+      gl.UNSIGNED_BYTE,
+      null,
+    );
+    const f = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    gl.framebufferTexture2D(
+      gl.FRAMEBUFFER,
+      gl.COLOR_ATTACHMENT0,
+      gl.TEXTURE_2D,
+      t,
+      0,
+    );
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+      gl.deleteFramebuffer(f);
+      gl.deleteTexture(t);
+      throw Error("Не удалось создать буфер размытия.");
+    }
+    return { t, f };
+  }
+  function pass(input, output, w, h, dx, dy) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, output);
+    use(bp);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, input);
+    gl.uniform1i(bl.image, 0);
+    gl.uniform2f(bl.res, w, h);
+    gl.uniform2f(bl.step, dx, dy);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+  return {
+    gl,
+    dispose() {
+      gl.getExtension("WEBGL_lose_context")?.loseContext();
+    },
+    draw(w, h, t, state) {
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+      gl.viewport(0, 0, w, h);
+      const blur = state.blur > 0;
+      if (blur && (tw !== w || th !== h)) {
+        release();
+        targets.push(target(w, h));
+        targets.push(target(w, h));
+        tw = w;
+        th = h;
+      } else if (!blur && targets.length) release();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, blur ? targets[0].f : null);
+      use(pr);
+      gl.activeTexture(gl.TEXTURE1);
+      gl.bindTexture(gl.TEXTURE_2D, warpTex);
+      if (warpUploaded !== brush.revision) {
+        gl.texImage2D(
+          gl.TEXTURE_2D,
+          0,
+          gl.RGBA,
+          brush.size,
+          brush.size,
+          0,
+          gl.RGBA,
+          gl.UNSIGNED_BYTE,
+          brush.encode(),
+        );
+        warpUploaded = brush.revision;
+      }
+      gl.uniform1i(loc.Warp, 1);
+      gl.uniform1f(loc.Mono, Number(state.monochrome));
+      gl.uniform1f(loc.Density, state.density / 100);
+      gl.uniform2f(loc.Res, w, h);
+      gl.uniform1f(loc.Time, t);
+      gl.uniform1f(loc.Layout, state.layout);
+      for (const k of [
+        "x",
+        "y",
+        "angle",
+        "curve",
+        "width",
+        "zoom",
+        "grain",
+        "seed",
+      ])
+        gl.uniform1f(loc[k[0].toUpperCase() + k.slice(1)], state[k] / 100);
+      gl.uniform1f(loc.Bright, state.brightness / 100);
+      for (const k of Object.keys(colors))
+        gl.uniform3fv(loc[k[0].toUpperCase() + k.slice(1)], rgb(state[k]));
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+      if (blur) {
+        const step = (state.blur / 100) * h * 0.0035;
+        pass(targets[0].t, targets[1].f, w, h, step / w, 0);
+        pass(targets[1].t, null, w, h, 0, step / h);
+      }
+    },
+  };
+}
