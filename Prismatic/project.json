@@ -1,5 +1,5 @@
 {
-  "title": "Prismatic — 2.0",
+  "title": "Prismatic — 2.1",
   "description": "Настраиваемые цветовые градиенты и геометрия.",
   "type": "web",
   "file": "index.html",
@@ -144,7 +144,7 @@
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 14
+        "order": 15
       },
       "brightness": {
         "text": "Яркость",
@@ -153,7 +153,7 @@
         "min": 0,
         "max": 120,
         "precision": 0,
-        "order": 15
+        "order": 16
       },
       "speed": {
         "text": "Скорость",
@@ -162,7 +162,7 @@
         "min": 1,
         "max": 100,
         "precision": 0,
-        "order": 16
+        "order": 17
       },
       "fps": {
         "text": "FPS",
@@ -171,7 +171,7 @@
         "min": 15,
         "max": 60,
         "precision": 0,
-        "order": 17
+        "order": 18
       },
       "seed": {
         "text": "Вариация",
@@ -180,7 +180,7 @@
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 18
+        "order": 19
       },
       "randomInterval": {
         "text": "Интервал, сек.",
@@ -189,19 +189,28 @@
         "min": 10,
         "max": 180,
         "precision": 0,
-        "order": 19
+        "order": 20
       },
       "animate": {
         "text": "Анимация",
         "type": "bool",
         "value": false,
-        "order": 20
+        "order": 21
       },
       "autoRandom": {
         "text": "Автосмена композиции",
         "type": "bool",
         "value": false,
-        "order": 21
+        "order": 22
+      },
+      "density": {
+        "text": "Плотность точек",
+        "type": "slider",
+        "value": 0,
+        "min": -100,
+        "max": 100,
+        "precision": 0,
+        "order": 14
       }
     }
   }
