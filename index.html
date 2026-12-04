@@ -1,0 +1,106 @@
+<!doctype html><html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Prismatic — генератор обоев</title><style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08080b;color:#eee;font:13px system-ui,sans-serif}canvas{display:block;width:100%;height:100%;position:absolute;inset:0}#panel{position:absolute;top:16px;right:16px;width:310px;max-height:calc(100% - 32px);overflow:auto;background:#13141beF;border:1px solid #44444f;border-radius:12px;padding:17px;box-shadow:0 12px 50px #0008}h1{font-size:21px;margin:0 0 3px}p{color:#b4b4bf;margin:0 0 14px;line-height:1.45}h2{font-size:12px;text-transform:uppercase;letter-spacing:1px;color:#a7a7b4;margin:16px 0 8px}label.row{display:grid;grid-template-columns:112px 1fr 36px;gap:6px;align-items:center;margin:8px 0}input[type=range]{width:100%;accent-color:#b3a5ff}output{text-align:right;font-variant-numeric:tabular-nums;color:#c7c7d0}button,select{background:#292a34;color:#eee;border:1px solid #464754;border-radius:6px;padding:8px;font:inherit;cursor:pointer}button:hover{background:#3b3d4c}select{width:100%}.buttons{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0}.buttons button{flex:1;white-space:nowrap}#swatches{display:grid;grid-template-columns:repeat(6,1fr);gap:5px}#swatches label{font-size:10px;text-align:center;color:#bbb}input[type=color]{display:block;width:100%;height:33px;border:none;padding:2px;background:transparent;cursor:pointer}#toggle{position:absolute;top:16px;left:16px;background:#15151dcc;z-index:2}#status{position:absolute;bottom:15px;left:15px;color:#eee;background:#111b;padding:6px 10px;border-radius:6px}#error{position:absolute;top:40%;left:10%;width:80%;background:#281520;padding:20px;white-space:pre-wrap;display:none}body.wallpaper #panel,body.wallpaper #toggle,body.wallpaper #status{display:none!important}.hidden{display:none!important}@media(max-width:600px){#panel{width:270px;top:54px}}
+</style></head><body class="generator"><canvas id="art"></canvas><button id="toggle">Настройки · H</button><aside id="panel"><h1>Prismatic</h1><p>Процедурные обои</p><select id="layout"><option value="0">Wrapped — топография</option><option value="1">Eclipse — полумесяцы</option><option value="2">Aurora — северное сияние</option><option value="3">Orbit — орбиты</option><option value="4">Rift — разлом</option><option value="5">Tide — волны</option></select><h2>Палитра</h2><div class="buttons" id="palettes"></div><div id="swatches"></div><h2>Композиция</h2><div id="sliders"></div><label><input id="animate" type="checkbox"> Медленная анимация</label><div class="buttons"><button id="random">Вариация формы</button><button id="reset">Сброс</button></div><div class="buttons"><button id="randomAll">Случайный набор</button></div><label><input id="autoRandom" type="checkbox"> Автосмена композиции</label><div id="autoControls"></div><h2>Экспорт</h2><div class="buttons"><button id="qhd">PNG QHD</button><button id="uhd">PNG 4K</button></div><div class="buttons"><button id="config">project.json</button><button id="full">На весь экран</button></div><p style="margin:8px 0 0;font-size:11px">H — скрыть панель. PNG сохраняет текущий кадр. project.json — настройки для Wallpaper Engine.</p></aside><div id="status"></div><div id="error"></div>
+<script>
+'use strict';
+const base={layout:0,bg:'#08080b',c1:'#f02445',c2:'#00ed47',c3:'#0056ef',c4:'#30e4ff',c5:'#ad9bff',x:50,y:50,angle:50,curve:58,width:52,zoom:50,grain:27,blur:0,brightness:100,speed:20,fps:30,seed:28,animate:false,autoRandom:false,randomInterval:45};
+const ranges={x:['Сдвиг X',0,100],y:['Сдвиг Y',0,100],angle:['Наклон',0,100],curve:['Изгиб',0,100],width:['Ширина',0,100],zoom:['Масштаб',0,100],grain:['Зерно',0,100],blur:['Размытие',0,100],brightness:['Яркость',0,120],speed:['Скорость',1,100],fps:['FPS',15,60],seed:['Вариация',0,100],randomInterval:['Интервал, сек.',10,180]};
+const layouts=['Wrapped','Eclipse','Aurora','Orbit','Rift','Tide'];
+const colors={bg:'Фон',c1:'1',c2:'2',c3:'3',c4:'4',c5:'5'};
+const palettes={'RGB':['#08080b','#f02445','#00ed47','#0056ef','#30e4ff','#ad9bff'],'Crimson':['#030104','#b70830','#ef174b','#fa5c9b','#ffc3d5','#fff5f9'],'Violet':['#080510','#d12296','#6d38ef','#235bff','#46dafa','#c1abff'],'Ice':['#03080c','#1733ac','#197fff','#10e3ce','#91f9ff','#ebffff'],'Solar':['#090508','#a51a25','#f95632','#ffac30','#ffe176','#fff0d4'],'Acid':['#070a08','#2c175f','#4455f9','#00cbb0','#9efd30','#f1ffa2'],'Rose':['#080509','#581438','#b51a64','#f54a91','#ffaaa8','#fff0e8']};
+const isWallpaper=document.body.classList.contains('wallpaper');let state={...base};if(!isWallpaper){try{Object.assign(state,JSON.parse(localStorage.getItem('prismatic-v1')||'{}'))}catch(e){}}
+let dirty=true,paused=false,hostFPS=60,time=0,lastDraw=0,lastTick=0,randomElapsed=0;
+function rgb(hex){return [1,3,5].map(i=>parseInt(hex.slice(i,i+2),16)/255)}
+function hexFromWE(v){return '#'+String(v).split(/\s+/).slice(0,3).map(n=>Math.round(Math.max(0,Math.min(1,Number(n)))*255).toString(16).padStart(2,'0')).join('')}
+function change(k,v){if(k==='autoRandom'||k==='randomInterval')randomElapsed=0;state[k]=v;dirty=true;if(!isWallpaper){try{localStorage.setItem('prismatic-v1',JSON.stringify(state))}catch(e){}}}
+window.wallpaperPropertyListener={applyUserProperties(p){for(const k of Object.keys(base)){if(p[k])change(k,k in colors?hexFromWE(p[k].value):(k==='animate'||k==='autoRandom')?p[k].value===true||p[k].value===1||p[k].value==='true':Number(p[k].value));}sync();},applyGeneralProperties(p){if(p.fps)hostFPS=Number(p.fps.value)||60;},setPaused(v){paused=v;dirty=true;}};
+const vertex=`attribute vec2 a; void main(){gl_Position=vec4(a,0.,1.);}`;
+const fragment=`precision highp float;
+uniform vec2 uRes;uniform float uTime,uLayout,uX,uY,uAngle,uCurve,uWidth,uZoom,uGrain,uBright,uSeed;uniform vec3 uBg,uC1,uC2,uC3,uC4,uC5;
+float s(float a,float b,float v){return smoothstep(a,b,v);}float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+mat2 rot(float a){float c=cos(a),b=sin(a);return mat2(c,b,-b,c);}
+float smmax(float a,float b,float k){float h=max(k-abs(a-b),0.)/k;return max(a,b)+h*h*k*.25;}
+vec3 palette(float t){vec3 c=mix(uBg,uC1,s(-.085,.025,t));c=mix(c,uC2,s(.018,.105,t));c=mix(c,uC3,s(.075,.19,t));c=mix(c,uC4,s(.16,.29,t));c=mix(c,uC5,s(.26,.46,t));return c;}
+vec3 arc(vec2 p,vec2 center,float ro,float ri,float offset){vec2 q=p-center;float outer=sqrt(max(ro*ro-q.x*q.x,0.));float inner=sqrt(max(ri*ri-q.x*q.x,0.))-offset;float thickness=outer-inner;float y=q.y;float aa=1.2/uRes.y;float mask=s(-aa,aa,outer-y)*s(-aa,max(aa,thickness*.18),y-inner)*s(0.,aa,thickness)*s(0.,aa,y);float t=clamp((outer-y)/max(thickness,.00001),0.,1.);vec3 c=palette(.02+t*.43);float edge=exp(-pow((outer-y)/max(.0015,thickness*.028),2.));c=mix(c,uC5,edge*.65);float halo=exp(-max(0.,inner-y)/.016)*exp(-max(0.,y-outer)/.009)*s(0.,.035,thickness)*s(0.,.03,y);return mix(uBg,uC1,halo*.13)*(1.-mask)+c*mask;}
+vec3 ribbon(float d,float w){return palette(.38-abs(d)/max(w,.005)*.43);}
+float ellipseD(vec2 p,vec2 size){return (length(p/size)-1.)*min(size.x,size.y);}
+void main(){vec2 uv=vec2(gl_FragCoord.x/uRes.x,1.-gl_FragCoord.y/uRes.y);float aspect=uRes.x/uRes.y;vec2 p=(uv-.5)*vec2(aspect,1.);p-=vec2((uX-.5)*.8,(uY-.5)*.7);p=rot((uAngle-.5)*1.8)*p;p/=mix(.65,1.35,uZoom);float phase=uSeed*5.7;float t=uTime;vec3 col;
+if(uLayout<.5){vec2 q=p/vec2(aspect,1.)+.5;float x=q.x;float bend=mix(.035,.25,uCurve);float wave=.76-.80*x + bend*(.62*sin(x*6.283+phase+.13*sin(t*.4))-.95*exp(-pow((x-.22-.035*sin(t*.35))/.10,2.))+.38*exp(-pow((x-.39)/.14,2.)));float d=wave-q.y;vec2 ep=rot(.52+uCurve*.22)*(p-vec2(aspect*.43,.13+.055*sin(phase)));float e=(1.-length(ep/vec2(.31+uCurve*.15,.105+uCurve*.035)))*.34;d=smmax(d,e,.025);float w=mix(.44,1.65,uWidth);col=palette(d/w);float corner=(q.y-.12+x*.65);col=mix(uBg,col,s(-.06,.08,corner));}
+else if(uLayout<1.5){float w=mix(.45,1.55,uWidth);float c=mix(.85,1.15,uCurve);p=rot(.025*sin(t*.35))*p;vec3 a=arc(p,vec2(0.,-.64+.10*(c-1.)),1.08*c,1.27*c,(.19+.105*w)*c);vec3 b=arc(p,vec2(.0,-.015),.108*c,.131*c,(.023+.027*w)*c);col=max(a,b);}
+else if(uLayout<2.5){
+ // Aurora: flowing, asymmetric curtains with a large dark upper field.
+ float x=p.x;float w=mix(.075,.27,uWidth);float c=mix(.045,.23,uCurve);
+ float f=.18+c*(sin(x*3.1+phase*.7+t*.18)+.42*sin(x*6.2-phase+t*.12));
+ float g=f+.26+.05*sin(x*4.2-phase*.8+t*.15);
+ col=max(ribbon(p.y-f,w),ribbon(p.y-g,w*.58));
+}
+else if(uLayout<3.5){
+ // Orbit: two clean, tilted elliptical rings.
+ float w=mix(.033,.15,uWidth);float c=mix(.55,1.15,uCurve);
+ vec2 a=rot(.36+.09*sin(phase)+.05*sin(t*.2))*p;
+ float d=ellipseD(a-vec2(-.04,.05),vec2(.78,.32*c));
+ float e=ellipseD(a-vec2(.10,.015),vec2(.38,.145*c));
+ col=abs(d)/w<abs(e)/(w*.61)?ribbon(d,w):ribbon(e,w*.61);
+}
+else if(uLayout<4.5){
+ // Rift: two sides of a dark, smoothly twisting diagonal fault.
+ float c=mix(.035,.22,uCurve);float w=mix(.08,.30,uWidth);
+ float axis=p.x*.48+c*sin(p.x*3.3+phase+t*.2)+c*.3*sin(p.x*7.1-phase*.6);
+ float d=p.y-axis;float gap=.065+.03*sin(p.x*3.4-phase);
+ col=max(palette((d-gap)/w-.06)*s(-.10,.02,d-gap),uBg);
+ vec3 other=palette((-d-gap)/(w*.78)-.06);col=max(col,mix(uBg,other,s(-.08,.015,-d-gap))*.78);
+}
+else{
+ // Tide: broad, low, layered topographic waves with negative space.
+ float c=mix(.035,.22,uCurve);float w=mix(.065,.24,uWidth);
+ float f=.27+c*sin(p.x*2.7+phase*.8+t*.15)+.045*sin(p.x*5.4-phase+t*.1);
+ float d=p.y-f;
+ col=palette(d/w*.32-.02);
+ float g=f+.22+.045*cos(p.x*3.9+phase);
+ float band=1.-s(.015,.10,abs(p.y-g));
+ col=mix(col,uBg,band*.86);
+}
+float grain=(hash(gl_FragCoord.xy)-.5);float lum=dot(col,vec3(.2126,.7152,.0722));col*=uBright;col+=grain*(.004+uGrain*.075)*(.28+.72*sqrt(max(lum,0.)));gl_FragColor=vec4(clamp(col,0.,1.),1.);}`;
+const blurFragment=`precision highp float;
+uniform sampler2D uImage;uniform vec2 uRes,uStep;
+void main(){vec2 uv=gl_FragCoord.xy/uRes;vec3 c=vec3(0.);float norm=0.;for(int i=-12;i<=12;i++){float k=float(i);float weight=exp(-k*k/32.);c+=texture2D(uImage,uv+k*uStep).rgb*weight;norm+=weight;}gl_FragColor=vec4(c/norm,1.);}`;
+function renderer(canvas){
+ const gl=canvas.getContext('webgl',{alpha:false,antialias:false,preserveDrawingBuffer:true});if(!gl)throw Error('WebGL недоступен. Включите аппаратное ускорение в браузере.');
+ function sh(type,src){const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));return s;}
+ const vs=sh(gl.VERTEX_SHADER,vertex);
+ function program(src){const p=gl.createProgram();const f=sh(gl.FRAGMENT_SHADER,src);gl.attachShader(p,vs);gl.attachShader(p,f);gl.linkProgram(p);if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(p));gl.deleteShader(f);return p;}
+ const pr=program(fragment),bp=program(blurFragment);gl.deleteShader(vs);
+ const b=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,b);gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,1,-1,-1,1,1,1]),gl.STATIC_DRAW);
+ const loc={};for(const k of ['Res','Time','Layout','X','Y','Angle','Curve','Width','Zoom','Grain','Bright','Seed','Bg','C1','C2','C3','C4','C5'])loc[k]=gl.getUniformLocation(pr,'u'+k);
+ const bl={res:gl.getUniformLocation(bp,'uRes'),step:gl.getUniformLocation(bp,'uStep'),image:gl.getUniformLocation(bp,'uImage')};
+ const attrs=new Map([[pr,gl.getAttribLocation(pr,'a')],[bp,gl.getAttribLocation(bp,'a')]]);
+ function use(p){gl.useProgram(p);gl.bindBuffer(gl.ARRAY_BUFFER,b);const a=attrs.get(p);gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);}
+ let targets=[],tw=0,th=0;
+ function release(){for(const q of targets){gl.deleteFramebuffer(q.f);gl.deleteTexture(q.t);}targets=[];tw=th=0;}
+ function target(w,h){const t=gl.createTexture();gl.bindTexture(gl.TEXTURE_2D,t);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.LINEAR);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);gl.texImage2D(gl.TEXTURE_2D,0,gl.RGBA,w,h,0,gl.RGBA,gl.UNSIGNED_BYTE,null);const f=gl.createFramebuffer();gl.bindFramebuffer(gl.FRAMEBUFFER,f);gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.COLOR_ATTACHMENT0,gl.TEXTURE_2D,t,0);if(gl.checkFramebufferStatus(gl.FRAMEBUFFER)!==gl.FRAMEBUFFER_COMPLETE){gl.deleteFramebuffer(f);gl.deleteTexture(t);throw Error('Не удалось создать буфер размытия.');}return {t,f};}
+ function pass(input,output,w,h,dx,dy){gl.bindFramebuffer(gl.FRAMEBUFFER,output);use(bp);gl.activeTexture(gl.TEXTURE0);gl.bindTexture(gl.TEXTURE_2D,input);gl.uniform1i(bl.image,0);gl.uniform2f(bl.res,w,h);gl.uniform2f(bl.step,dx,dy);gl.drawArrays(gl.TRIANGLE_STRIP,0,4);}
+ return {gl,draw(w,h,t){
+ if(canvas.width!==w)canvas.width=w;if(canvas.height!==h)canvas.height=h;gl.viewport(0,0,w,h);
+ const blur=state.blur>0;if(blur&&(tw!==w||th!==h)){release();targets.push(target(w,h));targets.push(target(w,h));tw=w;th=h;}else if(!blur&&targets.length)release();
+ gl.bindFramebuffer(gl.FRAMEBUFFER,blur?targets[0].f:null);use(pr);gl.uniform2f(loc.Res,w,h);gl.uniform1f(loc.Time,t);gl.uniform1f(loc.Layout,state.layout);for(const k of ['x','y','angle','curve','width','zoom','grain','seed'])gl.uniform1f(loc[k[0].toUpperCase()+k.slice(1)],state[k]/100);gl.uniform1f(loc.Bright,state.brightness/100);for(const k of Object.keys(colors))gl.uniform3fv(loc[k[0].toUpperCase()+k.slice(1)],rgb(state[k]));gl.drawArrays(gl.TRIANGLE_STRIP,0,4);
+ if(blur){const step=state.blur/100*h*.0035;pass(targets[0].t,targets[1].f,w,h,step/w,0);pass(targets[1].t,null,w,h,0,step/h);}
+ }};}
+const $=id=>document.getElementById(id);let R;function sync(){if(!$('layout'))return;$('layout').value=state.layout;$('animate').checked=state.animate;$('autoRandom').checked=state.autoRandom;for(const k of Object.keys(colors)){if($(k))$(k).value=state[k];}for(const k of Object.keys(ranges)){if($(k)){$(k).value=state[k];$('out'+k).textContent=state[k];}}}
+function config(){let props={},order=0;const put=(k,p)=>props[k]={...p,order:order++};put('layout',{text:'Композиция',type:'combo',value:String(state.layout),options:layouts.map((label,i)=>({label,value:String(i)}))});for(const [k,name] of Object.entries(colors))put(k,{text:k==='bg'?'Цвет фона':'Цвет '+name,type:'color',value:rgb(state[k]).map(x=>x.toFixed(5)).join(' ')});for(const [k,[name,min,max]] of Object.entries(ranges))put(k,{text:name,type:'slider',value:state[k],min,max,precision:0});put('animate',{text:'Анимация',type:'bool',value:state.animate});put('autoRandom',{text:'Автосмена композиции',type:'bool',value:state.autoRandom});return {title:'Prismatic — 2.0',description:'Настраиваемые цветовые градиенты и геометрия.',type:'web',file:'index.html',preview:'preview.jpg',general:{properties:props}};}
+window.prismatic={config,getState:()=>({...state}),randomize:()=>randomAll(),set(k,v){change(k,v);sync();},render(w,h){const c=document.createElement('canvas'),r=renderer(c);r.draw(w,h,time);const url=c.toDataURL('image/png');r.gl.getExtension('WEBGL_lose_context')?.loseContext();return url;}};
+function download(url,name){const a=document.createElement('a');a.href=url;a.download=name;a.click();}function exportPNG(w,h){try{download(window.prismatic.render(w,h),`Prismatic_${w}x${h}.png`);$('status').textContent=`PNG ${w}×${h} готов`;}catch(e){$('status').textContent=e.message;}}
+for(const [k,name] of Object.entries(colors)){const l=document.createElement('label');l.textContent=name;const i=document.createElement('input');i.type='color';i.id=k;i.addEventListener('input',()=>change(k,i.value));l.append(i);$('swatches').append(l);}
+for(const [k,[name,min,max]] of Object.entries(ranges)){const l=document.createElement('label');l.className='row';const span=document.createElement('span');span.textContent=name;const i=document.createElement('input');i.type='range';i.id=k;i.min=min;i.max=max;i.step=1;const o=document.createElement('output');o.id='out'+k;i.addEventListener('input',()=>{change(k,Number(i.value));o.textContent=i.value;});l.append(span,i,o);$(k==='randomInterval'?'autoControls':'sliders').append(l);}
+for(const [name,values] of Object.entries(palettes)){const b=document.createElement('button');b.textContent=name;b.onclick=()=>{Object.keys(colors).forEach((k,i)=>change(k,values[i]));sync();};$('palettes').append(b);}
+function rnd(a,b){return Math.round(a+Math.random()*(b-a));}
+function randomAll(){
+ const mode=(state.layout+1+rnd(0,layouts.length-2))%layouts.length;change('layout',mode);
+ const keys=Object.keys(palettes),pick=palettes[keys[Math.floor(Math.random()*keys.length)]];Object.keys(colors).forEach((k,i)=>change(k,pick[i]));
+ for(const [k,v] of Object.entries({x:rnd(40,60),y:rnd(40,60),angle:rnd(28,72),curve:rnd(30,85),width:rnd(30,78),zoom:rnd(38,67),grain:rnd(7,38),blur:rnd(0,32),brightness:rnd(82,110),seed:rnd(0,100)}))change(k,v);
+ randomElapsed=0;sync();
+}
+$('randomAll').onclick=randomAll;$('autoRandom').onchange=e=>change('autoRandom',e.target.checked);
+$('layout').onchange=e=>change('layout',Number(e.target.value));$('animate').onchange=e=>change('animate',e.target.checked);$('random').onclick=()=>{for(const k of ['seed','angle','curve','x','y','width'])change(k,Math.round(k==='seed'?Math.random()*100:28+Math.random()*44));sync();};$('reset').onclick=()=>{for(const [k,v] of Object.entries(base))change(k,v);time=0;sync();};$('qhd').onclick=()=>exportPNG(2560,1440);$('uhd').onclick=()=>exportPNG(3840,2160);$('config').onclick=()=>{const url=URL.createObjectURL(new Blob([JSON.stringify(config(),null,2)],{type:'application/json'}));download(url,'project.json');setTimeout(()=>URL.revokeObjectURL(url),2000);};$('full').onclick=()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen();function toggle(){$('panel').classList.toggle('hidden');$('toggle').classList.toggle('hidden',$('panel').classList.contains('hidden'));} $('toggle').onclick=toggle;window.addEventListener('keydown',e=>{if(e.key.toLowerCase()==='h'&&!isWallpaper)toggle();});sync();
+function frame(now){requestAnimationFrame(frame);const dt=lastTick?Math.min((now-lastTick)/1000,.1):0;lastTick=now;if(paused)return;if(state.autoRandom){randomElapsed+=dt;if(randomElapsed>=state.randomInterval)randomAll();}if(state.animate)time+=dt*state.speed/20;const w=Math.round(innerWidth*devicePixelRatio),h=Math.round(innerHeight*devicePixelRatio);if((dirty||state.animate)&&now-lastDraw>=1000/Math.min(hostFPS,state.fps)||R.gl.canvas.width!==w||R.gl.canvas.height!==h){R.draw(w,h,time);dirty=false;lastDraw=now;if(!isWallpaper)$('status').textContent=`${w} × ${h} · ${state.animate?'анимация':'статика'}`;}}
+try{R=renderer($('art'));requestAnimationFrame(frame);}catch(e){$('error').style.display='block';$('error').textContent=e.message;}
+</script></body></html>
