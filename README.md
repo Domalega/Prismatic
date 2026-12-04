@@ -1,6 +1,6 @@
 # Prismatic
 
-<img src="favicon.png" alt="Prismatic" width="96">
+![Пример обоев Prismatic](Prismatic/preview.jpg)
 
 Процедурный генератор абстрактных обоев на WebGL с настраиваемыми градиентами, анимацией и экспортом в 4K. Работает локально, без сервера и зависимостей.
 
