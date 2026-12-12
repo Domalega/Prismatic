@@ -15,6 +15,7 @@
   <body class="generator">
     <main id="stage" aria-label="Холст">
       <canvas id="art" aria-label="Генерируемые обои"></canvas>
+      <canvas id="graphics" aria-label="Графические слои"></canvas>
       <div id="error" class="error" role="alert" hidden></div>
     </main>
     <button
@@ -81,13 +82,24 @@
         </button>
         <button
           id="toolsTab"
+          title="Кисть и анимация"
           type="button"
           role="tab"
           aria-controls="toolsPanel"
           aria-selected="false"
           tabindex="-1"
         >
-          Инструменты
+          Кисть
+        </button>
+        <button
+          id="layersTab"
+          type="button"
+          role="tab"
+          aria-controls="layersPanel"
+          aria-selected="false"
+          tabindex="-1"
+        >
+          Слои
         </button>
         <button
           id="presetsTab"
@@ -111,6 +123,58 @@
         </button>
       </div>
       <div
+        id="layersPanel"
+        class="settings-content"
+        role="tabpanel"
+        aria-labelledby="layersTab"
+        hidden
+      >
+        <div class="layer-row">
+          <button class="button" id="addText">+ Текст</button>
+          <button class="button" id="paint">Краска</button>
+          <button class="button" id="moveLayer">Выбор</button>
+        </div>
+        <div id="symbols"></div>
+        <p class="hint" id="layerHint"></p>
+        <div class="layer-row">
+          <select id="layerList" aria-label="Слои сверху вниз"></select>
+          <button class="button" id="backLayer" title="Отменить">↶</button>
+          <button class="button" id="redoLayer" title="Повторить">↷</button>
+        </div>
+        <div id="layerProps">
+          <div id="typeProps">
+            <textarea
+              id="caption"
+              rows="2"
+              maxlength="400"
+              aria-label="Текст слоя"
+            ></textarea>
+            <select id="typeface" aria-label="Шрифт">
+              <option value="heavy">Жирный</option>
+              <option value="mono">Моноширинный</option>
+              <option value="plain">Обычный</option>
+              <option value="italic">Курсив</option>
+            </select>
+          </div>
+          <div class="layer-row" id="inks">
+            <input id="ink" type="color" aria-label="Цвет слоя" />
+          </div>
+          <div class="sliders" id="layerSliders"></div>
+          <div id="layerActions" class="layer-row">
+            <button class="button" id="lower" title="На слой ниже">↓</button>
+            <button class="button" id="raise" title="На слой выше">↑</button>
+            <button class="button" id="copyLayer">Копия</button>
+            <button class="button" id="dropLayer">Удалить</button>
+          </div>
+        </div>
+        <div id="posterControls" class="layer-row">
+          <button class="text-button" id="toggleLabels"></button>
+          <button class="text-button" id="restoreLabels">
+            Сбросить разметку
+          </button>
+        </div>
+      </div>
+      <div
         id="shapePanel"
         class="settings-content"
         role="tabpanel"
@@ -120,6 +184,26 @@
       >
         <label class="field" for="layout">Композиция</label>
         <select id="layout"></select>
+        <div id="packControls" hidden>
+          <div class="layer-row">
+            <button class="button" id="packMotion">Запустить сборку</button>
+            <button class="button" id="packOpen">Раскрыть</button>
+          </div>
+          <p class="hint">
+            Ползунок «Раскрытие» задаёт положение деталей вручную. Скорость
+            анимации меняется во вкладке «Кисть».
+          </p>
+        </div>
+        <div id="shipHint" hidden>
+          <p class="hint">
+            Тяните по холсту для поворота. Shift меняет крен. Автовращение
+            работает независимо от анимации фона.
+          </p>
+          <div class="layer-row">
+            <button id="resetOrbit" class="button">Исходный ракурс</button
+            ><button id="spinShip" class="button">Вращать</button>
+          </div>
+        </div>
         <div id="shapeControls" class="sliders"></div>
         <button id="random" class="button wide" type="button">
           Вариация формы
@@ -196,6 +280,10 @@
         tabindex="0"
         hidden
       >
+        <div id="styles" aria-label="Стили обоев"></div>
+        <button id="orbitLink" class="button wide" hidden>
+          Вращать корабль · Форма
+        </button>
         <div id="presets" class="preset-list"></div>
       </div>
       <div
@@ -239,6 +327,9 @@
             Сохранить PNG
           </button>
         </form>
+        <button id="saveShip" class="button wide" type="button" hidden>
+          Сохранить модель GLB
+        </button>
         <section class="settings-section" aria-labelledby="wallpaperTitle">
           <h3 id="wallpaperTitle">Wallpaper Engine</h3>
           <button id="config" class="button wide" type="button">
@@ -262,10 +353,14 @@
     <div id="brushCursor" aria-hidden="true"></div>
     <script src="Prismatic/assets/palette-data.js" defer></script>
     <script src="Prismatic/assets/settings.js" defer></script>
+    <script src="Prismatic/assets/objects.js" defer></script>
+    <script src="Prismatic/assets/packages.js" defer></script>
     <script src="Prismatic/assets/shaders.js" defer></script>
+    <script src="Prismatic/assets/marathon.js" defer></script>
     <script src="Prismatic/assets/renderer.js" defer></script>
     <script src="Prismatic/assets/brush.js" defer></script>
     <script src="Prismatic/assets/studio.js" defer></script>
+    <script src="Prismatic/assets/graphics.js" defer></script>
     <script src="Prismatic/assets/app.js" defer></script>
   </body>
 </html>

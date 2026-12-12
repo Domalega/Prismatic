@@ -155,7 +155,7 @@ function createBrush(art, enabled, invalidate) {
   }
   function cursor(e) {
     const c = $("brushCursor");
-    if (!$("brushEnabled").checked || !enabled) {
+    if (!$("brushEnabled").checked || !enabled || orbitEnabled()) {
       c.style.display = "none";
       return;
     }
@@ -182,6 +182,7 @@ function createBrush(art, enabled, invalidate) {
     $("clearBrush").onclick = clearWarp;
     art.addEventListener("pointerdown", (e) => {
       if (
+        orbitEnabled() ||
         !$("brushEnabled").checked ||
         ![0, 2].includes(e.button) ||
         activeBrush
@@ -234,6 +235,7 @@ function createBrush(art, enabled, invalidate) {
     });
     window.addEventListener("keydown", (e) => {
       if (
+        $("layersPanel").hidden &&
         (e.ctrlKey || e.metaKey) &&
         e.key.toLowerCase() === "z" &&
         !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)

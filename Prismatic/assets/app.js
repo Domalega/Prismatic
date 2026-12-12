@@ -7,6 +7,12 @@ let dirty = true;
 let paused = false;
 let hostFPS = 60;
 let time = 0;
+let orbit = 0;
+function viewSettings() {
+  return canOrbit(state.layout) && orbit
+    ? { ...state, yaw: state.yaw + orbit }
+    : state;
+}
 let lastDraw = 0;
 let lastTick = 0;
 let randomElapsed = 0;
@@ -15,10 +21,18 @@ const brush = createBrush(art, !isWallpaper, () => {
   dirty = true;
 });
 
+const graphics = createGraphics($("graphics"), isWallpaper);
 function updateSettings(values) {
   const patch = normalizeSettings(values);
   if ("autoRandom" in patch || "randomInterval" in patch) randomElapsed = 0;
+  if ("layout" in patch || "yaw" in patch) orbit = 0;
+  if (patch.spin === 0 && orbit) {
+    patch.yaw = Math.round(((state.yaw + orbit + 540) % 360) - 180);
+    orbit = 0;
+  }
   state = { ...state, ...patch };
+  if (isWallpaper || "layout" in patch || "monochrome" in patch)
+    graphics.refresh();
   dirty = true;
   if (isWallpaper) return;
   try {
@@ -67,6 +81,7 @@ function randomComposition() {
 function resetStudio() {
   brush.clear();
   time = 0;
+  graphics.reset();
   updateSettings(studioDefaults);
 }
 
@@ -97,11 +112,11 @@ function renderPNG(width, height) {
     ) {
       throw Error("Это разрешение превышает возможности WebGL на устройстве.");
     }
-    exporter.draw(width, height, time, state);
+    exporter.draw(width, height, time, viewSettings());
     if (gl.drawingBufferWidth !== width || gl.drawingBufferHeight !== height) {
       throw Error("Браузер не смог создать изображение такого размера.");
     }
-    const url = canvas.toDataURL("image/png");
+    const url = graphics.composite(canvas).toDataURL("image/png");
     if (url === "data:,")
       throw Error("Браузер не смог закодировать изображение.");
     return url;
@@ -111,7 +126,7 @@ function renderPNG(width, height) {
 }
 
 window.prismatic = {
-  config: () => wallpaperConfig(state, brush.serialize()),
+  config: () => wallpaperConfig(state, brush.serialize(), graphics.serialize()),
   getState: () => ({ ...state }),
   randomize: randomComposition,
   set: (key, value) => updateSettings({ [key]: value }),
@@ -120,6 +135,8 @@ window.prismatic = {
 
 window.wallpaperPropertyListener = {
   applyUserProperties(properties) {
+    if (isWallpaper && properties.prismaticlayers)
+      graphics.load(properties.prismaticlayers.value);
     if (isWallpaper && properties.prismaticwarp) {
       brush.load(properties.prismaticwarp.value);
     }
@@ -141,13 +158,16 @@ function showRenderError(message) {
 }
 
 function frame(now) {
-  const elapsed = lastTick ? Math.min((now - lastTick) / 1000, 0.1) : 0;
+  const seconds = lastTick ? Math.min((now - lastTick) / 1000, 1) : 0;
+  const elapsed = Math.min(seconds, 0.1);
   lastTick = now;
   if (!paused) {
     if (state.autoRandom) {
       randomElapsed += elapsed;
       if (randomElapsed >= state.randomInterval) randomComposition();
     }
+    const rotating = canOrbit(state.layout) && state.spin !== 0;
+    if (rotating) orbit = (orbit + seconds * state.spin) % 360;
     if (state.animate) time += (elapsed * state.speed) / 20;
 
     const width = Math.max(1, Math.round(art.clientWidth * devicePixelRatio));
@@ -155,11 +175,12 @@ function frame(now) {
     const resized = art.width !== width || art.height !== height;
     if (
       resized ||
-      ((dirty || state.animate) &&
+      ((dirty || state.animate || rotating) &&
         now - lastDraw >= 1000 / Math.min(hostFPS, state.fps))
     ) {
       try {
-        renderer.draw(width, height, time, state);
+        if (resized) graphics.refresh();
+        renderer.draw(width, height, time, viewSettings());
       } catch (error) {
         showRenderError(error.message);
         return;
@@ -172,6 +193,7 @@ function frame(now) {
 }
 
 if (!isWallpaper) setupStudio();
+graphics.refresh();
 art.addEventListener("webglcontextlost", (event) => {
   event.preventDefault();
   paused = true;

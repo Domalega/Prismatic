@@ -30,7 +30,7 @@ function createRenderer(canvas, brush) {
   }
   const pr = program(fragment),
     bp = program(blurFragment);
-  gl.deleteShader(vs);
+  let objects, packages, packPass;
   const b = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, b);
   gl.bufferData(
@@ -38,31 +38,39 @@ function createRenderer(canvas, brush) {
     new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]),
     gl.STATIC_DRAW,
   );
-  const loc = {};
-  for (const k of [
-    "Res",
-    "Time",
-    "Layout",
-    "X",
-    "Y",
-    "Angle",
-    "Curve",
-    "Width",
-    "Zoom",
-    "Grain",
-    "Density",
-    "Mono",
-    "Warp",
-    "Bright",
-    "Seed",
-    "Bg",
-    "C1",
-    "C2",
-    "C3",
-    "C4",
-    "C5",
-  ])
-    loc[k] = gl.getUniformLocation(pr, "u" + k);
+  function uniforms(program) {
+    const loc = {};
+    for (const k of [
+      "Res",
+      "Time",
+      "Layout",
+      "X",
+      "Y",
+      "Angle",
+      "Curve",
+      "Width",
+      "Zoom",
+      "Grain",
+      "Density",
+      "Mono",
+      "Warp",
+      "Ship",
+      "Orbit",
+      "Pack",
+      "Crop",
+      "Bright",
+      "Seed",
+      "Bg",
+      "C1",
+      "C2",
+      "C3",
+      "C4",
+      "C5",
+    ])
+      loc[k] = gl.getUniformLocation(program, "u" + k);
+    return loc;
+  }
+  const standard = uniforms(pr);
   const bl = {
     res: gl.getUniformLocation(bp, "uRes"),
     step: gl.getUniformLocation(bp, "uStep"),
@@ -90,6 +98,7 @@ function createRenderer(canvas, brush) {
   }
   gl.activeTexture(gl.TEXTURE1);
   const warpTex = createLinearTexture();
+  let shipPass;
   let warpUploaded = -1;
   let targets = [],
     tw = 0,
@@ -149,6 +158,18 @@ function createRenderer(canvas, brush) {
     draw(w, h, t, state) {
       if (canvas.width !== w) canvas.width = w;
       if (canvas.height !== h) canvas.height = h;
+      const flight = isShipLayout(state.layout);
+      const pack = isPackage(state.layout);
+      let crop;
+      if (pack) {
+        packPass ??= createPackPass(gl, sh, target);
+        crop = packPass(w, h, t, state);
+      }
+      if (flight) {
+        shipPass ??= createShipPass(gl, sh, target);
+        shipPass(w, h, t, state);
+      }
+      gl.activeTexture(gl.TEXTURE0);
       gl.viewport(0, 0, w, h);
       const blur = state.blur > 0;
       if (blur && (tw !== w || th !== h)) {
@@ -159,7 +180,32 @@ function createRenderer(canvas, brush) {
         th = h;
       } else if (!blur && targets.length) release();
       gl.bindFramebuffer(gl.FRAMEBUFFER, blur ? targets[0].f : null);
-      use(pr);
+      const studio = isObject(state.layout);
+
+      if (studio && !objects) {
+        const p = program(objectFragment);
+        objects = { p, loc: uniforms(p) };
+        attrs.set(p, gl.getAttribLocation(p, "a"));
+      }
+      if (pack && !packages) {
+        const p = program(packFragment);
+        packages = { p, loc: uniforms(p) };
+        attrs.set(p, gl.getAttribLocation(p, "a"));
+      }
+      const variant = studio ? objects : pack ? packages : null;
+      const loc = variant?.loc ?? standard;
+      use(variant?.p ?? pr);
+      if (studio)
+        gl.uniform3f(
+          loc.Orbit,
+          ...[state.yaw, state.pitch, state.roll].map(
+            (v) => (v * Math.PI) / 180,
+          ),
+        );
+      if (pack) {
+        gl.uniform1i(loc.Pack, 2);
+        gl.uniform1f(loc.Crop, crop);
+      }
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, warpTex);
       if (warpUploaded !== brush.revision) {
@@ -177,6 +223,7 @@ function createRenderer(canvas, brush) {
         warpUploaded = brush.revision;
       }
       gl.uniform1i(loc.Warp, 1);
+      gl.uniform1i(loc.Ship, flight ? 2 : 1);
       gl.uniform1f(loc.Mono, Number(state.monochrome));
       gl.uniform1f(loc.Density, state.density / 100);
       gl.uniform2f(loc.Res, w, h);

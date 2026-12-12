@@ -222,7 +222,7 @@ kbd {
 .preset-card img {
   width: 100%;
   height: auto;
-  aspect-ratio: 2.45;
+  aspect-ratio: 16/9;
   object-fit: cover;
   display: block;
   background: #090a0d;
@@ -592,4 +592,157 @@ input[type="range"]::-moz-range-thumb {
   .tabs {
     flex-wrap: wrap;
   }
+}
+
+#graphics {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  touch-action: none;
+}
+.tabs {
+  flex-wrap: wrap;
+  margin-inline: 9px;
+  gap: 1px;
+}
+.tabs button {
+  padding-inline: 2px;
+}
+.layer-row,
+#symbols {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.layer-row > .button {
+  flex: 1;
+  padding-inline: 9px;
+}
+#layerList {
+  min-width: 0;
+}
+#symbols {
+  display: grid;
+  grid-template-columns: repeat(6, 1fr);
+  margin-top: 8px;
+}
+#symbols button {
+  padding: 3px;
+}
+#symbols canvas {
+  width: 30px;
+  height: 28px;
+}
+#layersPanel [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+  background: #312949;
+}
+#caption {
+  width: 100%;
+  background: var(--field);
+  color: white;
+  border: 1px solid var(--border-strong);
+  border-radius: 6px;
+  margin: 10px 0 4px;
+  padding: 8px;
+  resize: vertical;
+  font: inherit;
+}
+#inks {
+  margin: 12px 0;
+}
+#ink {
+  width: 44px;
+  height: 32px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+#inks button {
+  width: 23px;
+  height: 23px;
+  border: 1px solid #fff4;
+  border-radius: 50%;
+}
+#layerActions,
+#posterControls {
+  margin-top: 12px;
+}
+#layerHint {
+  margin: 10px 0;
+}
+@media (max-width: 357px) {
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+  }
+}
+
+#posterControls {
+  justify-content: space-between;
+}
+
+#styles {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--panel);
+  padding: 7px 0;
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+#styles button {
+  padding: 5px 9px;
+  border-radius: 20px;
+  font-size: 12px;
+  min-height: 28px;
+}
+#styles button[aria-pressed="true"],
+#spinShip[aria-pressed="true"] {
+  color: #17131e;
+  background: var(--accent);
+}
+#orbitLink {
+  margin: 0 0 12px;
+  color: var(--accent);
+}
+.style-heading {
+  grid-column: 1/-1;
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  font-size: 13px;
+  font-weight: 650;
+  margin-top: 8px;
+}
+.style-heading span {
+  font:
+    11px Consolas,
+    monospace;
+  color: var(--muted);
+}
+.style-heading::after {
+  content: "";
+  height: 1px;
+  background: var(--border-strong);
+  flex: 1;
+}
+#shipHint .hint {
+  margin-block: 10px;
+}
+#art:active[style*="grab"] {
+  cursor: grabbing !important;
+}
+
+.inspector.orbit-drag {
+  opacity: 0.05;
+  pointer-events: none;
+}
+.preset-card {
+  scroll-margin-top: 90px;
 }

@@ -15,6 +15,22 @@ const layouts = [
   "Вихрь",
   "Осмос",
   "Солнечная корона",
+  "Ретранслятор",
+  "Керамика",
+  "Тепловой след",
+  "Над маяком",
+  "Перигей",
+  "Цитадель",
+  "Полярная ночь",
+  "Марафон",
+  "Объектив",
+  "Кассета",
+  "Импульс",
+  "Капсула 141",
+  "Двойная порция",
+  "Дуэт 08",
+  "Полевой комплект",
+  "Суточный рацион",
 ];
 const colors = {
   bg: "Фон",
@@ -25,6 +41,22 @@ const colors = {
   c5: "Акцент 5",
 };
 const paletteNames = {
+  Berry: "Питахайя",
+  Cream: "Малина",
+  Mineral: "Электролит",
+  Harvest: "Мандарин",
+  Kit: "Экспедиция",
+  Optic: "Сигнальный оранжевый",
+  Tape: "Ультрафиолет",
+  Pulse: "Ионный лайм",
+  Deimos: "Деймос",
+  Transit: "Охра",
+  Perigee: "Стратосфера",
+  Citadel: "Бетон",
+  Tundra: "Аврора",
+  Relay: "Сигнал",
+  Ceramic: "Фарфор",
+  Infra: "Инфракрасная",
   Phosphor: "Фосфор",
   Iridescent: "Перелив",
   RGB: "RGB",
@@ -36,6 +68,12 @@ const paletteNames = {
   Rose: "Роза",
 };
 const ranges = {
+  opening: ["Раскрытие", 0, 100],
+  yaw: ["Разворот", -180, 180],
+  pitch: ["Высота камеры", -180, 180],
+  roll: ["Крен", -180, 180],
+  spin: ["Автовращение, °/с", -30, 30],
+  detail: ["Детализация корабля", 0, 100],
   x: ["Смещение по X", 0, 100],
   y: ["Смещение по Y", 0, 100],
   angle: ["Наклон", 0, 100],
@@ -52,6 +90,12 @@ const ranges = {
   randomInterval: ["Интервал, сек.", 10, 180],
 };
 const base = {
+  opening: 0,
+  roll: 0,
+  spin: 0,
+  detail: 85,
+  yaw: -31,
+  pitch: -14,
   layout: 0,
   bg: "#08080b",
   c1: "#f02445",
@@ -90,7 +134,126 @@ const colorValues = (values) =>
   );
 const rgb = (hex) =>
   [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255);
+const isShipLayout = (layout) => [16, 17, 20].includes(layout);
+const isPackage = (layout) => [24, 25, 26, 28].includes(layout);
+const isObject = (layout) => (layout >= 21 && layout <= 23) || layout === 27;
+const canOrbit = (layout) =>
+  isShipLayout(layout) || isObject(layout) || isPackage(layout);
 const presets = [
+  ...["Berry", "Cream", "Mineral", "Kit", "Harvest"].map((palette, i) => ({
+    id: ["capsule", "duo", "sticks", "kit", "ration"][i],
+    name: layouts[24 + i],
+    tag: i === 3 ? "Предметы  /  3D" : "Питание  /  3D",
+    settings: {
+      ...textureDefaults,
+      ...colorValues(palettes[palette]),
+      layout: 24 + i,
+      seed: 50,
+      curve: 50,
+      width: 50,
+      zoom: 50,
+      angle: 50,
+      x: 50,
+      y: 50,
+      grain: i === 3 ? 10 : 9,
+      yaw: 0,
+      pitch: 0,
+      roll: 0,
+      spin: 0,
+      opening: 0,
+    },
+  })),
+  ...["Optic", "Tape", "Pulse"].map((palette, i) => ({
+    id: palette.toLowerCase(),
+    name: layouts[21 + i],
+    tag: "Промдизайн",
+    settings: {
+      ...textureDefaults,
+      ...colorValues(palettes[palette]),
+      layout: 21 + i,
+      yaw: 0,
+      pitch: 0,
+      roll: 0,
+      spin: 0,
+      seed: [28, 55, 76][i],
+      curve: 50,
+      width: 50,
+      grain: 12,
+      x: 50,
+      y: 50,
+      zoom: 50,
+      angle: 50,
+    },
+  })),
+  {
+    id: "marathon",
+    name: "UESC Marathon",
+    tag: "Модель  /  3D",
+    settings: {
+      ...textureDefaults,
+      ...colorValues(palettes.Deimos),
+      layout: 20,
+      seed: 50,
+      curve: 50,
+      width: 52,
+      grain: 6,
+      x: 50,
+      y: 50,
+      zoom: 50,
+      angle: 50,
+      yaw: -25,
+      roll: 0,
+      spin: 0,
+      detail: 90,
+      pitch: 19,
+    },
+  },
+
+  ...["Transit", "Perigee", "Citadel", "Tundra"].map((palette, i) => ({
+    id: palette.toLowerCase(),
+    name: layouts[16 + i],
+    tag: i < 2 ? "UESC  /  3D" : "Marathon",
+    settings: {
+      ...textureDefaults,
+      ...colorValues(palettes[palette]),
+      layout: 16 + i,
+      seed: [48, 26, 34, 59][i],
+      curve: 55,
+      width: 52,
+      grain: [24, 18, 30, 17][i],
+      x: 50,
+      y: 50,
+      zoom: 50,
+      angle: 50,
+      ...(i < 2
+        ? {
+            roll: 0,
+            spin: 0,
+            detail: i === 0 ? 36 : 62,
+            yaw: i === 0 ? -22 : -47,
+            pitch: i === 0 ? 16 : 21,
+          }
+        : {}),
+    },
+  })),
+  ...["Relay", "Ceramic", "Infra"].map((palette, i) => ({
+    id: palette.toLowerCase(),
+    name: layouts[13 + i],
+    tag: "Marathon",
+    settings: {
+      ...textureDefaults,
+      ...colorValues(palettes[palette]),
+      layout: 13 + i,
+      seed: [37, 64, 21][i],
+      curve: 55,
+      width: 52,
+      grain: [29, 21, 33][i],
+      x: 50,
+      y: 50,
+      zoom: 50,
+      angle: 50,
+    },
+  })),
   {
     id: "black-sun",
     name: "Чёрное солнце",
@@ -194,7 +357,10 @@ const presets = [
     angle: base.angle,
   },
 }));
-const studioDefaults = { ...base, ...presets[0].settings };
+const studioDefaults = {
+  ...base,
+  ...presets.find((p) => p.id === "black-sun").settings,
+};
 const storageKey = "prismatic-v1";
 
 function normalizeSettings(values) {
@@ -251,7 +417,7 @@ function wallpaperSettings(properties) {
   return values;
 }
 
-function wallpaperConfig(settings, deformation = "") {
+function wallpaperConfig(settings, deformation = "", layers = "") {
   const properties = {};
   let order = 0;
   const put = (key, property) => {
@@ -292,6 +458,12 @@ function wallpaperConfig(settings, deformation = "") {
     text: "Чёрно-белый фильтр",
     type: "bool",
     value: settings.monochrome,
+  });
+  put("prismaticlayers", {
+    text: "Графические слои",
+    type: "textinput",
+    condition: "false",
+    value: layers,
   });
   put("prismaticwarp", {
     text: "Деформация кистью",
