@@ -1,10 +1,83 @@
 "use strict";
 
+// Shared by the mesh and distance-field passes. Coordinates for texture
+// follow the part, while the two studio panels stay fixed in view space.
+const plasticGLSL = `
+uniform vec2 uPlastic;
+float resinHash(vec3 v){
+ v=fract(v*vec3(.1031,.1030,.0973));
+ v+=dot(v,v.yzx+33.33);
+ return fract((v.x+v.y)*v.z);
+}
+float resinNoise(vec3 p){
+ vec3 i=floor(p),f=fract(p);
+ f=f*f*(3.-2.*f);
+ vec2 a=mix(vec2(resinHash(i),resinHash(i+vec3(0,0,1))),
+            vec2(resinHash(i+vec3(1,0,0)),resinHash(i+vec3(1,0,1))),f.x);
+ vec2 b=mix(vec2(resinHash(i+vec3(0,1,0)),resinHash(i+vec3(0,1,1))),
+            vec2(resinHash(i+vec3(1,1,0)),resinHash(i+1.)),f.x);
+ vec2 v=mix(a,b,f.y);
+ return mix(v.x,v.y,f.z)-.5;
+}
+uniform float uMetal;
+// Brushed aluminium. The tangent follows the part in view coordinates.
+// The broad band runs across the grain and the narrow glints follow it.
+vec3 brushedAlloy(vec3 n,vec3 p,vec3 tangent,float grainCoord,float lightOffset){
+ vec3 d=normalize(reflect(vec3(0.,0.,-1.),n)+.65*p);
+ float brushing=resinNoise(vec3(grainCoord*445.,0.,1.));
+ float horizon=d.y+.21*d.x+.035*brushing;
+ float sky=smoothstep(-.19,.18,horizon);
+ float env=.18+.49*sky+.21*smoothstep(-.44,.44,-horizon);
+ env-=.23*exp(-abs(horizon+.11)*12.);
+ float strip=abs(d.x+.56-.32*lightOffset);
+ env+=.68*(1.-smoothstep(.064,.13,strip))*smoothstep(-.45,.29,d.z);
+ env+=.46*exp(-20.*abs(d.x-.75));
+ float a=dot(tangent,normalize(vec3(-.68+lightOffset,.82,1.56)));
+ float streak=exp(-19.*a*a);
+ float rim=pow(1.-clamp(n.z,0.,1.),4.);
+ vec3 metal=vec3(.86,.91,.98)*env+vec3(1.,.96,.89)*(.48*streak+.14*rim);
+ return clamp(metal*(1.+brushing*.19),.04,1.);
+}
+vec3 plasticLight(vec3 body, vec3 point, vec3 normalView, vec3 positionView,
+                  float polish, float occlusion, float lightOffset){
+ float gloss=clamp(polish+(uPlastic.x-.6)*.92,.025,1.);
+ float matte=1.-gloss;
+ float grain=resinNoise(point*405.)+.38*resinNoise(point*115.);
+ float tooth=grain*uPlastic.y;
+ vec3 n=normalize(normalView+vec3(tooth,-tooth*.76,0.)*(.018+.043*matte));
+ vec3 r=reflect(vec3(0.,0.,-1.),n);
+ // Finite light cards introduce falloff even across the flat faces.
+ vec3 d=normalize(r+positionView*.63);
+ float grazing=pow(1.-clamp(n.z,0.,1.),4.);
+ float blur=.014+.23*matte*matte;
+ vec2 card=abs(vec2(d.x+.61-.42*lightOffset,d.y-.25))-vec2(.085,.56);
+ float panel=(1.-smoothstep(-blur,blur,max(card.x,card.y)))*smoothstep(-.24,.24,d.z);
+ float canopy=exp(-6.*dot(d-vec3(-.25,.78,.54),d-vec3(-.25,.78,.54)));
+ float strip=1.-smoothstep(.012,.025+blur,abs(d.x-.81+.07*d.y));
+ strip*=smoothstep(-.63,.02,d.y)*smoothstep(-.86,-.25,d.z);
+ float band=exp(-abs(d.y-.62)*5.)*smoothstep(-.44,.36,d.z);
+ float env=.024+.046*max(0.,d.y)+.11*band;
+ vec3 spec=vec3(.9,.95,1.)*(env+.45*strip+.36*canopy)+vec3(1.,.98,.94)*.56*panel;
+ spec*=mix(.16,1.,gloss)*(.82+.5*grazing);
+ spec+=vec3(.62,.72,.92)*grazing*(.26+.26*gloss);
+ body*=1.+tooth*(.055+.064*matte);
+ // Compress highlights gently so white plastic keeps its bevels.
+ vec3 sum=body+spec*occlusion;
+ vec3 over=max(sum-.83,0.);
+ return min(sum,vec3(.83))+.17*(1.-exp(-over/.17));
+}
+`;
+
 // Three studio studies. The signed distances are in model space. Material
 // numbers follow each surface, so labels travel with the moulded shells.
-const studioObjects = `
+const studioObjects = plasticGLSL + `
 uniform vec3 uOrbit;
-float model;
+uniform vec2 uMotion;
+float model, spread, wave;
+float annulus(vec3 p,float radius,float halfDepth){
+ vec2 v=vec2(length(p.xy)-radius,p.z);
+ return length(vec2(v.x,max(0.,abs(v.y)-halfDepth)))-.004;
+}
 float shell(vec3 p,vec3 halfSize,float r){
  vec3 d=abs(p)-halfSize+r;
  return length(max(d,0.))+min(max(d.x,max(d.y,d.z)),0.)-r;
@@ -14,6 +87,13 @@ float disc3(vec3 p,float radius,float height,float r){
  return length(max(d,0.))+min(max(d.x,d.y),0.)-r;
 }
 vec2 nearest(vec2 a,float d,float m){return d<a.x?vec2(d,m):a;}
+vec2 hatchSize(){return vec2(model>22.5?.113:.186,.147);}
+float rearPlane(){return model<21.5?-.148:model<22.5?-.104:-.170;}
+vec3 hatchPoint(vec3 p){
+ p.z-=rearPlane()-.004-.122*spread;
+ p.y+=.028*spread;
+ return p;
+}
 vec2 objectSDF(vec3 p){
  vec2 hit;
  vec3 q;
@@ -23,8 +103,18 @@ vec2 objectSDF(vec3 p){
   hit=nearest(hit,shell(p+vec3(0,0,.063),vec3(.285,.281,.038),.031),1.);
   hit=nearest(hit,shell(p+vec3(0,0,.102),vec3(.281,.277,.046),.04),3.);
   q=p-vec3(-.018,.012,.09);
+  if(spread>0.){
+    hit=nearest(hit,disc3(q,.196,.012,.004),3.);
+    hit=nearest(hit,annulus(q-vec3(0,0,.026+.064*spread),.172,.006),4.);
+    hit=nearest(hit,annulus(q-vec3(0,0,.036+.12*spread),.155,.008),1.);
+    q.z-=.18*spread;
+  }
   hit=nearest(hit,disc3(q,.211,.024,.009),1.);
   hit=nearest(hit,disc3(q-vec3(0,0,.042),.189,.048,.009),3.);
+  if(spread>0.){
+    hit=nearest(hit,annulus(q-vec3(0,0,.091+.04*spread),.176,.003),4.);
+    q.z-=.085*spread;
+  }
   hit=nearest(hit,disc3(q-vec3(0,0,.091),.158,.006,.003),1.);
   hit=nearest(hit,disc3(q-vec3(0,0,.097),.138,.008,.004),3.);
   hit=nearest(hit,max(length(q-vec3(0,0,-.074))-.21,-q.z),6.);
@@ -39,6 +129,15 @@ vec2 objectSDF(vec3 p){
   hit=nearest(hit,shell(q,vec3(.317,.144,.012),.011),1.);
   hit=nearest(hit,shell(q-vec3(0,0,.014),vec3(.311,.138,.011),.009),7.);
   q.x=abs(q.x)-.156;
+  if(spread>0.){
+    hit=nearest(hit,disc3(q-vec3(0,0,.031),.09,.009,.005),1.);
+    hit=nearest(hit,annulus(q-vec3(0,0,.04+.055*spread),.076,.004),4.);
+    hit=nearest(hit,disc3(q-vec3(0,0,.03+.065*spread),.018,.067*spread,.002),3.);
+    q.z-=spread*.243;
+    hit=nearest(hit,disc3(q,.108,.024,.006),1.);
+    hit=nearest(hit,disc3(q+vec3(0,0,.023),.117,.005,.003),3.);
+    hit=nearest(hit,annulus(q-vec3(0,0,.022),.106,.004),4.);
+  }
   hit=nearest(hit,disc3(q-vec3(0,0,.025),.092,.007,.004),3.);
   hit=nearest(hit,disc3(q-vec3(0,0,.032),.054,.009,.005),1.);
   hit=nearest(hit,disc3(q-vec3(0,0,.042),.041,.008,.004),2.);
@@ -51,22 +150,50 @@ vec2 objectSDF(vec3 p){
   hit=nearest(hit,shell(p+vec3(0,0,.049),vec3(.197,.334,.06),.058),1.);
   hit=nearest(hit,shell(p+vec3(0,0,.105),vec3(.19,.328,.065),.061),3.);
   q=p-vec3(0,.107,.101);
+  if(spread>0.){
+    hit=nearest(hit,disc3(q,.161,.018,.006),1.);
+    hit=nearest(hit,annulus(q-vec3(0,0,.022+.047*spread),.15,.007),2.);
+    hit=nearest(hit,annulus(q-vec3(0,0,.024+.102*spread),.135,.006),4.);
+    q.z-=spread*(.17+.022*sin(wave*3.));
+  }
   hit=nearest(hit,disc3(q,.169,.028,.019),1.);
   hit=nearest(hit,disc3(q-vec3(0,0,.029),.149,.018,.01),3.);
   hit=nearest(hit,disc3(q-vec3(0,0,.047),.129,.006,.004),1.);
   vec3 rib=q-vec3(0,0,.055);
-  rib.y-=clamp(floor(rib.y/.017+.5),-7.,7.)*.017;
-  hit=nearest(hit,max(shell(rib,vec3(.13,.0045,.01),.003),length(q.xy)-.126),3.);
+  float row=clamp(floor(rib.y/.017+.5),-7.,7.);
+  rib.y-=row*.017;
+  rib.z-=spread*(.077+.039*sin(q.y*32.+wave*2.));
+  hit=nearest(hit,max(shell(rib,vec3(.13,.0045,.01),.003),length(q.xy)-.126)/(1.+spread),3.);
   hit=nearest(hit,shell(p-vec3(0,-.172,.108),vec3(.142,.075,.011),.01),1.);
   hit=nearest(hit,shell(p-vec3(-.074,-.173,.12),vec3(.045,.047,.015),.012),4.);
   hit=nearest(hit,shell(p-vec3(.19,-.145,0),vec3(.016,.052,.045),.009),3.);
+ }
+ // Bound this entire assembly before evaluating the vent and screw details.
+ vec2 panel=hatchSize();
+ vec3 rear=p-vec3(0.,0.,rearPlane());
+ float bound=shell(rear+vec3(0.,.014*spread,.062*spread),vec3(panel+.01,.038+.065*spread),.008);
+ if(bound < hit.x){
+   float pocket=shell(rear,vec3(panel+.005,.022),.013);
+   if(-pocket>hit.x)hit=vec2(-pocket,1.);
+   hit=nearest(hit,shell(rear-vec3(0,0,.022),vec3(panel-.009,.005),.004),1.);
+   vec3 lid=hatchPoint(p);
+   float cover=shell(lid,vec3(panel,.011),.009);
+   vec3 slot=lid;
+   slot.y-=clamp(floor(lid.y/.014+.5),-3.,3.)*.014;
+   cover=max(cover,-shell(slot,vec3(.069,.0036,.018),.0027));
+   cover=max(cover,-disc3(lid+vec3(0.,panel.y,.0),.021,.028,.004));
+   vec3 screw=vec3(abs(lid.xy)-(panel-.019),lid.z+.011);
+   cover=max(cover,-disc3(screw,.012,.004,.002));
+   hit=nearest(hit,cover,8.);
+   hit=nearest(hit,disc3(screw,.009,.005,.0015),9.);
+   hit=nearest(hit,shell(rear-vec3(0,.086,.016),vec3(.047,.006,.003),.002),4.);
  }
  return hit;
 }
 vec3 objectSpace(vec3 p,float t){
  p.xy=rot(-uOrbit.z+(model<21.5?-.29:model<22.5?.24:-.36)+.047*sin(t*.4))*p.xy;
  p.yz=rot(-uOrbit.y+.36+.09*sin(t*.34)+(uCurve-.5)*1.6)*p.yz;
- p.xz=rot(-uOrbit.x+.43+.12*sin(t*.31)+.75*(uWidth-.5))*p.xz;
+ p.xz=rot(-uOrbit.x+.43+.52*spread+.12*sin(t*.31)+.75*(uWidth-.5))*p.xz;
  return p;
 }
 vec3 objNormal(vec3 p){
@@ -92,10 +219,27 @@ vec3 fastener(vec3 color,vec2 v){
  return mix(color,steel,1.-s(.007,.009,r))*(1.-.75*rim);
 }
 vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 background){
+ wave=uMotion.y;
+ spread=uMotion.x;
+ if(uLayout==27.)spread*=.64+.36*cos(wave*2.+(model-21.)*2.0944);
+ size*=1.-.134*spread;
  vec2 q=(vec2(screen.x,-screen.y)-center)/size-vec2(0.,.012*sin(t*.56+model));
  vec2 shadow=(q-vec2(.072,-.364))/vec2(.34,.056);
  background*=1.-.41*exp(-dot(shadow,shadow))-.16*exp(-6.*dot(q,q));
- if(dot(q,q)>.25)return background;
+ if(spread>0. && uLayout!=27.){
+   float radius=length(q);
+   float angle=atan(q.y,q.x);
+   float pulse=fract(radius*9.-wave*3./6.283185);
+   float line=abs(radius-.458);
+   float ticks=abs(fract(angle*15.2789)-.5);
+   float scale=(1.-s(.002,.016,line))*(1.-s(.04,.13,ticks));
+   float scan=pow(max(0.,cos(angle-wave)),16.);
+   vec3 tint=model<21.5?uC2:uC4;
+   if(model>22.5)tint=uC2;
+   background=mix(background,tint,spread*(.7*scale+.8*(1.-s(0.,.002,abs(radius-.432)))))+
+     tint*spread*(scan*.28*exp(-40.*line)+.16*exp(-48.*abs(pulse-.5))*exp(-5.*radius));
+ }
+ if(dot(q,q)>.31)return background;
  float beat=t+phase;
  vec3 eye=objectSpace(vec3(q,.61),beat);
  vec3 ray=objectSpace(vec3(0.,0.,-1.),beat);
@@ -126,12 +270,20 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
  float fill=max(0.,dot(n,F));
  vec3 pigment=hit.y<1.5?uC1:hit.y<2.5?uC2:hit.y<3.5?uC3:hit.y<4.5?uC4:uC5;
  vec2 uv=p.xy;
+ float alloy=0.;
+ vec3 tangentLocal=vec3(1.,0.,0.);
+ float lathe=p.y;
  float rough=hit.y==1.?.55:hit.y==3.?.31:.37;
  if(model<21.5){
    vec2 v=uv-vec2(-.018,.012);
    float r=length(v);
-   float a=atan(v.y,v.x);
+   float a=atan(v.y,v.x)+spread*2.4;
    if(hit.y==3. && p.z>.119){
+     if(r>.147){
+       tangentLocal=vec3(-sin(a),cos(a),0.);
+       lathe=r+p.z;
+       alloy=.8;
+     }
      if(r>.18){
        float groove=sin(164.*a);
        pigment*=.81+.17*groove;
@@ -154,7 +306,7 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
      if(min(rectMask(crossP,vec2(.021,.004))+rectMask(crossP,vec2(.004,.021)),1.)>.5)pigment=uC5;
    }
    if(hit.y==6.){
-     float iris=s(.031,.035,r)*(1.-s(.086,.098,r));
+     float iris=s(.031+.024*spread,.035+.024*spread,r)*(1.-s(.086,.098,r));
      float blades=.5+.5*cos(9.*a+59.*r);
      pigment=vec3(.024,.031,.047)+iris*mix(vec3(.052,.09,.13),vec3(.14,.28,.31),blades);
      pigment+=vec3(.22,.08,.28)*exp(-abs(r-.094)*330.);
@@ -163,6 +315,13 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
  }else if(model<22.5){
    if(hit.y==4. && p.z>.075){
      if(abs(uv.x-.229)<.04 && abs(uv.y+.172)<.014)pigment*=.68+.26*cos(p.x*402.);
+   }
+   vec2 hub=vec2(abs(p.x)-.156,p.y-.026);
+   float hubRadius=length(hub);
+   if(p.z>.09 && hubRadius<.055 && hit.y!=7.){
+     tangentLocal=vec3(normalize(vec2(-hub.y,hub.x*sign(p.x))+vec2(.00001)),0.);
+     lathe=hubRadius+p.z;
+     alloy=hit.y==1.?.55:.98;
    }
    if(hit.y==7.){
      vec2 v=vec2(abs(p.x)-.156,p.y-.026);
@@ -173,12 +332,12 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
    }
    if(hit.y==3. && p.z>.089){
      vec2 v=vec2(abs(p.x)-.156,p.y-.026);
-     float a=atan(v.y,v.x)+sign(p.x)*t*.16;
+     float a=atan(v.y,v.x)+sign(p.x)*(t*.16+spread*8.);
      pigment*=.67+.26*cos(a*16.)+.07*sin(length(v)*1700.);
    }
    if(hit.y==2. && p.z>.103){
      vec2 v=vec2(abs(p.x)-.156,p.y-.026);
-     if(cos(6.*atan(v.y,v.x)+sign(p.x)*t)>.66)pigment=uC1;
+     if(cos(6.*atan(v.y,v.x)+sign(p.x)*(t+spread*48.))>.66)pigment=uC1;
    }
    if(hit.y==2. && p.z>.061 && p.z<.076){
      pigment=fastener(pigment,abs(uv)-vec2(.319,.19));
@@ -201,22 +360,24 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
      vec2 v=uv-vec2(-.074,-.173);
      if(abs(length(v)-.018)<.002)pigment=uC1;
    }
-   if(hit.y==3. && p.z>.148)pigment*=.76+.24*sin(p.y*370.);
+   if(hit.y==3. && p.z>.148){
+     alloy=.79;
+     pigment*=.76+.24*sin(p.y*370.);
+     pigment+=uC2*spread*(.35+.32*sin(p.y*32.+wave*2.))*s(.24,.31,p.z);
+   }
  }
  // Wide key softbox, narrow strip source on the rim, clearcoat and bounce.
  float gloss=pow(max(0.,dot(n,H)),2./(rough*rough))*vis;
  float strip=pow(max(0.,dot(ref,F)),28.);
  float bright=pow(max(0.,dot(ref,L)),128.);
- // Recessed service plate and fasteners on the reverse face.
- if(p.z<-.082 && n.z<-.88){
-   vec2 panel=vec2(model>22.5?.113:.186,.147);
-   float outer=rectMask(uv,panel);
-   float inner=rectMask(uv,panel-.003);
-   pigment*=1.-.7*(outer-inner)-.15*inner;
-   pigment=fastener(pigment,abs(uv)-(panel-.017));
-   vec2 slot=vec2(uv.x,mod(uv.y+.005,.012)-.006);
-   if(abs(uv.y)<.055)pigment*=1.-.8*rectMask(slot,vec2(.073,.0026));
-   pigment=mix(pigment,uC5*.8,fieldLabel(vec2(-uv.x-.025,uv.y+.09)));
+ if(hit.y==8.){
+   vec3 lid=hatchPoint(p);
+   pigment=mix(uC3,vec3(.45,.48,.53),.14);
+   if(lid.z<-.009) pigment=mix(pigment,uC5*.86,fieldLabel(vec2(-lid.x-.031,lid.y+.093)));
+ }
+ if(hit.y==9.){
+   vec2 screw=abs(hatchPoint(p).xy)-(hatchSize()-.019);
+   pigment=vec3(.62,.67,.73)*(1.-.88*rectMask(rot(.68)*screw,vec2(.006,.0016)));
  }
  if(hit.y==2. && p.z<.055 && p.z>-.08){
    float seam=abs(p.z+.004);
@@ -226,6 +387,26 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
  vec3 rgb=pigment*(.47+.58*key+.18*fill)*(.37+.63*ao);
  rgb+=uC5*(gloss*(.29-.24*rough)+strip*.31+.17*edge+bright*.15)*ao;
  rgb+=uBg*.053*ao;
+ if(hit.y<5. || hit.y==8.){
+   vec3 right=objectSpace(vec3(1,0,0),beat);
+   vec3 up=objectSpace(vec3(0,1,0),beat);
+   vec3 viewNormal=vec3(dot(n,right),dot(n,up),dot(n,-ray));
+   vec3 viewPoint=vec3(q,dot(p,-ray));
+   float finish=hit.y==1.?.10:hit.y==2.?.58:hit.y==3.?.32:.76;
+   rgb=plasticLight(rgb,p,viewNormal,viewPoint,finish,ao*(.64+.36*vis),0.);
+   if(alloy>0.){
+     vec3 tangentView=vec3(dot(tangentLocal,right),dot(tangentLocal,up),dot(tangentLocal,-ray));
+     vec3 metal=brushedAlloy(viewNormal,viewPoint,tangentView,lathe,0.);
+     float shade=.29+.35*ao+.32*key+.09*fill;
+     if(model<21.5){
+       shade*=.71+.25*dot(pigment,vec3(.5,1.,.5));
+       if(lathe-p.z>.18)shade*=.84+.16*cos(164.*(atan(uv.y-.012,uv.x+.018)+spread*2.4));
+     }else if(model<22.5){
+       shade*=.45+.53*pigment.g;
+     }else shade*=.78+.22*n.z;
+     rgb=mix(rgb,metal*shade,alloy*uMetal);
+   }
+ }
  if(hit.y==6.||hit.y==7.){
    vec3 tangent=objectSpace(vec3(.825,.565,0.),beat);
    float panel=dot(ref,tangent);
@@ -240,6 +421,7 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
    rgb+=vec3(.36,.15,.96)*exp(-160.*length(glass-vec2(.04,-.032)));
  }
  if(hit.y==7.)rgb+=vec3(.27,.29,.45)*(.5+.5*cos(p.x*18.+beat*.6))*s(-.091,.18,p.y);
+ if(spread>0. && hit.y==4. && p.z>.09 && (model<22.5||p.y>-.08))rgb+=uC4*spread*.65;
  if(hit.y==5.)rgb=uC4*1.2;
  return rgb;
 }

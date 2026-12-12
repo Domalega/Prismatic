@@ -134,6 +134,17 @@
           <button class="button" id="paint">Краска</button>
           <button class="button" id="moveLayer">Выбор</button>
         </div>
+        <div class="layer-row live-tools">
+          <select id="widgetType" aria-label="Интерактивный элемент">
+            <option value="time">Часы</option>
+            <option value="seconds">Часы с секундами</option>
+            <option value="date">Дата</option>
+            <option value="dial">Циферблат</option>
+            <option value="day">Прогресс дня</option>
+            <option value="spectrum">Спектр музыки</option>
+          </select>
+          <button class="button" id="addWidget">+ Добавить</button>
+        </div>
         <div id="symbols"></div>
         <p class="hint" id="layerHint"></p>
         <div class="layer-row">
@@ -142,6 +153,10 @@
           <button class="button" id="redoLayer" title="Повторить">↷</button>
         </div>
         <div id="layerProps">
+          <label class="switch-row" id="localLayerRow">
+            <strong>Только на этих обоях</strong>
+            <input id="localLayer" type="checkbox" class="switch" />
+          </label>
           <div id="typeProps">
             <textarea
               id="caption"
@@ -184,6 +199,17 @@
       >
         <label class="field" for="layout">Композиция</label>
         <select id="layout"></select>
+        <div id="capsuleOptions" hidden>
+          <label class="field" for="capsuleMode">Режим капсулы</label>
+          <div class="layer-row live-tools">
+            <select id="capsuleMode"></select>
+            <button class="button" id="modeColors">Цвета режима</button>
+          </div>
+        </div>
+        <label id="kineticRow" class="switch-row" hidden>
+          <span><strong id="kineticName">Кинетика</strong><small id="kineticHint"></small></span>
+          <input type="checkbox" class="switch" id="kinetic" />
+        </label>
         <div id="packControls" hidden>
           <div class="layer-row">
             <button class="button" id="packMotion">Запустить сборку</button>

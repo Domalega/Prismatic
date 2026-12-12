@@ -12,6 +12,24 @@ Prismatic is an offline WebGL editor for procedural wallpapers. Shape the compos
 
 Open the root `index.html` in a browser with WebGL enabled. Keep the `Prismatic/` folder next to it. The editor uses local files and requires no installation, build, or server. The interface is in Russian.
 
+## Live layers
+
+Choose **Слои**, select a clock, date, dial, daily progress indicator or audio spectrum and click **+ Добавить**. Drag the layer, adjust its color and size, or enable **Только на этих обоях** to keep it on this composition. Text supports {TIME}, {SECONDS} and {DATE}. PNG captures the current frame. The browser simulates the spectrum. Wallpaper Engine supplies live audio levels.
+
+In Wallpaper Engine, **Часы**, **Показывать дату** and **Спектр музыки** provide a separate group of widgets with shared position, scale and color controls.
+
+For **Капсула 141**, choose **Форма → Режим капсулы** to switch between the original design, a clock face and a nine-part kinetic sculpture. **Цвета режима** applies the matching palette.
+
+## Materials
+
+For packaging and studio objects, open **Текстура**. **Глянец пластика** controls the strength and width of reflected lights. **Фактура пластика** changes the fine surface texture. **Металл деталей** blends brushed metal into selected hardware. All three controls are included in Wallpaper Engine exports.
+
+## Kinetic motion
+
+Choose a lens, cassette, acoustic probe, field kit, twin dispenser, stick pair or ration set. Enable **Форма → Кинетика** to start its assembly sequence. Pause and drag **Раскрытие** to set a pose. In Wallpaper Engine turn on **Кинетика предметов** and **Анимация**. The capsule uses its own resonance mode.
+
+The lens, cassette and probe have removable rear covers. Turn them around and adjust **Раскрытие** with kinetics enabled to inspect the vents and fasteners. The VITA sections show citrus pulp, mango and lime gel, or a cereal filling depending on the package.
+
 ## VITA packaging
 
 ![VITA presets](docs/screenshots/packages.jpg)

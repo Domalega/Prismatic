@@ -21,7 +21,7 @@ The exported `prismaticwarp` property stores the same Base64-encoded brush textu
 
 Layouts 13–15 use procedural terrain, a shaded ribbed ring and a scan-line field. Their artwork is generated locally. A second canvas draws poster markings and custom layers at device resolution. Only the background needs to redraw during animation. Layer centers are normalized to the viewport, and layer sizes use the shorter edge. PNG export redraws these vectors at the requested size after the WebGL passes.
 
-The editor persists the ordered layer array under `prismatic-graphics-v3`. The hidden Wallpaper Engine text property `prismaticlayers` carries the same JSON. A layer with a scope belongs to one layout. Layers without a scope appear on all layouts. An empty array removes all graphics, while a missing configuration uses the default poster templates.
+The editor persists the ordered layer array under `prismatic-graphics-v5`. The hidden Wallpaper Engine text property `prismaticlayers` carries the same JSON. A layer with a scope belongs to one layout. Layers without a scope appear on all layouts. An empty array removes all graphics, while a missing configuration uses the default poster templates.
 
 ## 3D scenes
 
@@ -30,6 +30,8 @@ Layouts 16, 17 and 20 share the deterministic mesh in marathon.js. The first fli
 The GLB writer groups triangles by material, preserving the same local coordinates and flat normals. Material colors are exported in linear space. The web shader computes the detailed surface appearance.
 
 ## Materials and filtering
+
+The object and package shaders share a studio lighting function. Surface grain follows local coordinates. The light panels are defined in view space. Turned collars use a circular brushing tangent, while the grille and flat inserts use linear brushing. Packaging renders a light-space depth pass before the color pass to shade moving parts.
 
 The ship pass uses power-of-two color targets with trilinear mipmaps. Lower frequencies dominate in the landscape compositions. Detail controls the contrast of material variation and sky bounce. The editor and wallpaper share the same camera transforms, including manual roll and continuous rotation. The speed is independent of background time.
 
@@ -41,7 +43,7 @@ Object views use four rotated-grid samples per pixel before grain and blur. Layo
 
 ## Packaging
 
-Layouts 24–26 and 28 use packages.js. Rounded cross sections form each body, neck and lid. The renderer maps locally generated labels by perimeter distance, caches textures by palette and draws the parts into a depth-tested mipmapped target. The opening slider sets the starting phase of the assembly cycle. Orbit and continuous spin work independently. Both HTML entry points share these shaders and geometry.
+Layouts 24–26 and 28 (including internal capsule variants 29 and 30) use packages.js. Rounded cross sections form each body, neck and lid. The renderer maps locally generated labels by perimeter distance, caches textures by palette and draws the parts into a depth-tested mipmapped target. The opening slider sets the starting phase of the assembly cycle. Orbit and continuous spin work independently. Both HTML entry points share these shaders and geometry.
 
 ## Verification
 

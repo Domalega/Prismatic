@@ -88,9 +88,12 @@ vec3 textureLayer(vec3 color) {
  return color+coronaGrain(density,scale,lum)*strength;
 }
 `;
-const packFragment=commonGLSL+`uniform sampler2D uPack; uniform float uCrop;`+canvasCoordinates+`
+const packFragment=commonGLSL+`uniform vec2 uMotion; uniform sampler2D uPack; uniform float uCrop; uniform vec2 uClock;`+canvasCoordinates+`
  vec2 q=p/min(1.,aspect);
- float k=uLayout>27.5?mix(.77,1.,s(1.,1.61,aspect)):1.;
+ bool protocol=uLayout==29.;
+ bool resonance=uLayout==30.;
+ if(protocol)q-=vec2(.18*max(1.,aspect),.005);
+ float k=protocol?mix(.52,1.,s(.85,1.62,aspect)):uLayout==28.?mix(.77,1.,s(1.,1.61,aspect)):1.;
  q/=k*(.72+.56*uWidth);
  float scale=uCrop/1.78;
  vec2 uvPack=.5+vec2(q.x,-q.y)*scale;
@@ -103,7 +106,37 @@ const packFragment=commonGLSL+`uniform sampler2D uPack; uniform float uCrop;`+ca
  }
  vec3 bg=uBg*(1.09-.29*length(q+vec2(.31,.37)));
  float ring=length(q*vec2(.84,1.));
- if(uLayout>27.5){
+ if(protocol){
+   float d=length(q);
+   bg=uBg*(1.-.068*q.y)+.024*field(q*3.);
+   bg=mix(bg,uC5,1.-s(.315,.317,d));
+   float angle=atan(q.y,q.x);
+   vec2 hour=vec2(sin(uClock.x*6.283185),-cos(uClock.x*6.283185));
+   vec2 minute=vec2(sin(uClock.y*6.283185),-cos(uClock.y*6.283185));
+   float tick=abs(fract(angle*9.5493+.5)-.5);
+   float ticks=(1.-s(.014,.055,tick))*s(.331,.332,d)*(1.-s(.342,.343,d));
+   bg=mix(bg,uC1,.67*ticks);
+   bg=mix(bg,uC1,.22*(1.-s(.0001,.0013,abs(d-.353))));
+   bg=mix(bg,uC5,1.-s(.012,.014,length(q-.354*hour)));
+   bg=mix(bg,uC2,1.-s(.005,.007,length(q-minute*clamp(dot(q,minute),.324,.367))));
+ }else if(resonance){
+   vec2 v=rot(-.39)*q;
+   float d=length(v);
+   bg=uBg+uC5*(.53*exp(-5.*d*d)+.32*exp(-24.*abs(d-.35)));
+   bg=mix(bg,uBg*.7+uC5*.13*d,1.-s(.346,.348,d));
+   float halo=abs(d-.349);
+   bg+=uC4*(.77*exp(-177.*halo)+.25*exp(-31.*halo));
+   for(int i=0;i<4;i++){
+     float fi=float(i);
+     vec2 e=vec2(v.x,v.y*(2.2+.22*fi));
+     float orbit=.48+fi*.053;
+     float line=abs(length(e)-orbit);
+     float phase=atan(e.y,e.x)+t*.94+fi*1.58;
+     float pulse=pow(max(0.,cos(phase)),38.);
+     bg+=mix(uC5,uC3,pulse)*(.3+.63*pulse)*(1.-s(.0002,.0023,line));
+     bg+=uC4*exp(-115.*length(e-orbit*vec2(cos(t*.94+fi*1.58),-sin(t*.94+fi*1.58))));
+   }
+ }else if(uLayout==28.){
    float stripe=abs(dot(q,vec2(.26,.97))-.024);
    bg=mix(bg,uC4,1.-s(.104,.106,stripe));
    bg+=uC3*.47*(1.-s(.0001,.0017,abs(ring-.39)));
@@ -111,8 +144,21 @@ const packFragment=commonGLSL+`uniform sampler2D uPack; uniform float uCrop;`+ca
    bg+=uC5*.063*exp(-2.2*ring*ring);
    bg+=uC2*.088*exp(-8.*dot(q,q));
  }
+ if(uMotion.x>0. && (uLayout==25. || uLayout==26.)){
+   vec2 guide=rot(uLayout==25.?.13:-.11)*q;
+   float y=guide.y;
+   float r=length(guide*vec2(.88,1.));
+   float line=abs(r-.395);
+   float trail=pow(max(0.,cos(atan(guide.y,guide.x)-uMotion.y)),12.);
+   float rail=abs(abs(guide.x)-.51);
+   float mark=(1.-s(.002,.003,abs(fract((y+.5)*18.)-.5)*.056))*step(abs(y),.27);
+   float window=.012+.021*pow(max(0.,cos(y*14.-uMotion.y*2.)),8.);
+   float scaleMark=mark*(1.-s(window,window+.002,rail));
+   bg=mix(bg,uC1,uMotion.x*(.47*scaleMark+.34*(1.-s(.0001,.0017,line))));
+   bg=mix(bg,uC2,uMotion.x*trail*(1.-s(.003,.005,line)));
+ }
  vec2 foot=(q-vec2(.03,uLayout==25.?.346:.396))/vec2(uLayout==24.?.205:.344,.037);
- bg*=1.-.49*exp(-dot(foot,foot));
+ if(!resonance)bg*=1.-(protocol?.19:.49)*exp(-dot(foot,foot));
  bg+=.014*field(q*4.+uSeed*9.);
  col=bg*(1.-model.a)+model.rgb;
  gl_FragColor=vec4(clamp(textureLayer(col),0.,1.),1.);

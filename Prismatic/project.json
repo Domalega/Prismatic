@@ -377,6 +377,128 @@
         "max": 100,
         "precision": 0,
         "order": 31
+      },
+      "capsuleMode": {
+        "text": "Режим капсулы",
+        "type": "combo",
+        "value": "0",
+        "options": [
+          {
+            "label": "Классика",
+            "value": "0"
+          },
+          {
+            "label": "Циферблат",
+            "value": "1"
+          },
+          {
+            "label": "Резонанс",
+            "value": "2"
+          }
+        ],
+        "order": 32
+      },
+      "liveclock": {
+        "type": "combo",
+        "text": "Часы",
+        "value": "0",
+        "options": [
+          {
+            "label": "Выкл.",
+            "value": "0"
+          },
+          {
+            "label": "Часы и минуты",
+            "value": "1"
+          },
+          {
+            "label": "С секундами",
+            "value": "2"
+          },
+          {
+            "label": "Циферблат",
+            "value": "3"
+          }
+        ],
+        "order": 33
+      },
+      "livedate": {
+        "type": "bool",
+        "text": "Показывать дату",
+        "value": false,
+        "order": 34
+      },
+      "liveaudio": {
+        "type": "bool",
+        "text": "Спектр музыки",
+        "value": false,
+        "order": 35
+      },
+      "livex": {
+        "type": "slider",
+        "text": "Виджеты · позиция X",
+        "value": 18,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "order": 36
+      },
+      "livey": {
+        "type": "slider",
+        "text": "Виджеты · позиция Y",
+        "value": 43,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "order": 37
+      },
+      "livesize": {
+        "type": "slider",
+        "text": "Виджеты · масштаб",
+        "value": 100,
+        "min": 25,
+        "max": 200,
+        "precision": 0,
+        "order": 38
+      },
+      "livecolor": {
+        "type": "color",
+        "text": "Цвет виджетов",
+        "value": "1 1 1",
+        "order": 39
+      },
+      "kinetic": {
+        "text": "Кинетика предметов",
+        "type": "bool",
+        "value": false,
+        "order": 40
+      },
+      "gloss": {
+        "text": "Глянец пластика",
+        "type": "slider",
+        "value": 60,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "order": 41
+      },
+      "relief": {
+        "text": "Фактура пластика",
+        "type": "slider",
+        "value": 46,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "order": 42
+      },
+      "metal": {
+        "text": "Металл деталей",
+        "type": "slider",
+        "value": 88,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "order": 43
       }
     }
   }

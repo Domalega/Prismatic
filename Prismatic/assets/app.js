@@ -31,7 +31,7 @@ function updateSettings(values) {
     orbit = 0;
   }
   state = { ...state, ...patch };
-  if (isWallpaper || "layout" in patch || "monochrome" in patch)
+  if (isWallpaper || "layout" in patch || "capsuleMode" in patch || "monochrome" in patch)
     graphics.refresh();
   dirty = true;
   if (isWallpaper) return;
@@ -135,6 +135,7 @@ window.prismatic = {
 
 window.wallpaperPropertyListener = {
   applyUserProperties(properties) {
+    if (isWallpaper) graphics.applyWidgets(properties);
     if (isWallpaper && properties.prismaticlayers)
       graphics.load(properties.prismaticlayers.value);
     if (isWallpaper && properties.prismaticwarp) {
@@ -157,11 +158,20 @@ function showRenderError(message) {
   error.hidden = false;
 }
 
+let displayedMinute;
 function frame(now) {
   const seconds = lastTick ? Math.min((now - lastTick) / 1000, 1) : 0;
   const elapsed = Math.min(seconds, 0.1);
   lastTick = now;
   if (!paused) {
+    graphics.tick();
+    if (sceneId(state) === 29) {
+      const minute = Math.floor(Date.now() / 60000);
+      if (minute !== displayedMinute) {
+        dirty = true;
+      }
+      displayedMinute = minute;
+    }
     if (state.autoRandom) {
       randomElapsed += elapsed;
       if (randomElapsed >= state.randomInterval) randomComposition();

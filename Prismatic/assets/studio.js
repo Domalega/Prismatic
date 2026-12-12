@@ -41,6 +41,16 @@ function syncSlider(id, value) {
   $("out" + id).textContent = String(value).replace("-", "−");
 }
 
+const motionNames = {
+  21: ["Фокус", "Линзы расходятся, диафрагма меняет просвет"],
+  22: ["Перемотка", "Катушки выходят из кассеты и набирают скорость"],
+  23: ["Волна", "Мембрана пульсирует, решётка идёт волной"],
+  25: ["Сепаратор", "Камеры расходятся вдоль оси корпуса"],
+  26: ["Двойная спираль", "Секции поворачиваются в противофазе"],
+  27: ["Эстафета", "Три механизма раскрываются по очереди"],
+  28: ["Невесомость", "Упаковки разбираются на лету"],
+};
+
 function syncStudio(settings) {
   $("layout").value = settings.layout;
   $("saveShip").hidden = !isShipLayout(settings.layout);
@@ -52,8 +62,19 @@ function syncStudio(settings) {
     : "";
   $("detail").parentNode.hidden = !isShipLayout(settings.layout);
   const pack = isPackage(settings.layout);
-  $("packControls").hidden = !pack;
-  $("opening").parentNode.hidden = !pack;
+  for (const id of ["gloss","relief","metal"]) $(id).parentNode.hidden = !pack && !isObject(settings.layout);
+  const motion = motionNames[settings.layout];
+  $("kineticRow").hidden = !motion;
+  $("kinetic").checked = settings.kinetic;
+  if (motion) {
+    $("kineticName").textContent = "Кинетика · " + motion[0];
+    $("kineticHint").textContent = motion[1];
+  }
+  const assembly = pack || (motion && settings.kinetic);
+  $("packControls").hidden = !assembly;
+  $("capsuleOptions").hidden = settings.layout !== 24;
+  $("capsuleMode").value = settings.capsuleMode;
+  $("opening").parentNode.hidden = !assembly;
   $("packMotion").textContent = settings.animate ? "Пауза" : "Запустить сборку";
   $("packOpen").textContent = settings.opening > 49 ? "Собрать" : "Раскрыть";
   for (const [key, name] of Object.entries({
@@ -360,6 +381,22 @@ function setupOrbit() {
     time = 0;
     updateSettings({ yaw, pitch, roll: 0, spin: 0, opening: 0 });
   };
+  capsuleModes.forEach((name, i) => $("capsuleMode").add(new Option(name, i)));
+  $("capsuleMode").onchange = e => {
+    time = 0;
+    const capsuleMode = Number(e.target.value);
+    const current = colorValues(capsulePalettes[state.capsuleMode]);
+    const auto = Object.keys(current).every(key => current[key].toLowerCase() === state[key].toLowerCase());
+    updateSettings({
+      ...(auto ? colorValues(capsulePalettes[capsuleMode]) : {}),
+      capsuleMode, opening: capsuleMode === 2 ? 78 : 0, animate: capsuleMode === 2
+    });
+  };
+  $("modeColors").onclick = () => updateSettings(colorValues(capsulePalettes[state.capsuleMode]));
+  $("kinetic").onchange = e => {
+    time = 0;
+    updateSettings({kinetic: e.target.checked, animate: e.target.checked, opening: 0});
+  };
   $("packMotion").onclick = () => updateSettings({ animate: !state.animate });
   $("packOpen").onclick = () => setOpening(state.opening > 49 ? 0 : 100);
   $("spinShip").onclick = () => updateSettings({ spin: state.spin ? 0 : 6 });
@@ -426,7 +463,7 @@ function setupStudio() {
       "zoom",
       "seed",
     ],
-    textureControls: ["density", "grain", "brightness", "blur"],
+    textureControls: ["gloss", "relief", "metal", "density", "grain", "brightness", "blur"],
     animationControls: ["speed", "fps"],
     autoControls: ["randomInterval"],
   })) {

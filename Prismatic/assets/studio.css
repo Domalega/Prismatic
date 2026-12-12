@@ -746,3 +746,7 @@ input[type="range"]::-moz-range-thumb {
 .preset-card {
   scroll-margin-top: 90px;
 }
+
+.live-tools { margin-top: 8px; }
+.live-tools select { flex: 1.65; min-width: 0; }
+.live-tools .button { white-space: nowrap; }

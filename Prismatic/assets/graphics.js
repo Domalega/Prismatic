@@ -20,7 +20,63 @@ const fonts = {
   plain: "100px Arial, sans-serif",
   italic: "italic bold 100px Arial, sans-serif",
 };
-const layerNames = { ...symbols, text: "Текст", stroke: "Мазок" };
+const widgetNames = {
+  dial: "Циферблат", day: "Прогресс дня", spectrum: "Спектр музыки",
+};
+const dateFormat = new Intl.DateTimeFormat("ru-RU", {
+  weekday: "short", day: "2-digit", month: "long",
+});
+
+function liveCaption(text, now) {
+  return text.replaceAll("{TIME}", now.toTimeString().slice(0, 5))
+    .replaceAll("{SECONDS}", now.toTimeString().slice(0, 8))
+    .replaceAll("{DATE}", dateFormat.format(now).toUpperCase());
+}
+
+function drawWidget(c, kind, now, levels, demo) {
+  const minute = now.getMinutes() + now.getSeconds() / 60;
+  const hour = now.getHours() + minute / 60;
+  if (kind === "day") {
+    const progress = hour / 24;
+    const alpha = c.globalAlpha;
+    for (let i = 0; i < 48; i++) {
+      c.globalAlpha = alpha * (i < progress * 48 ? 1 : .22);
+      c.fillRect(-50 + i * 100 / 48, -3, 1.48, 6);
+    }
+    c.globalAlpha = alpha;
+    c.font = "bold 7px Consolas, monospace";
+    c.textAlign = "center";
+    c.fillText(Math.floor(progress * 100) + "%", 0, -6);
+    return [100, 26];
+  }
+  if (kind === "dial") {
+    const turn = 2 * Math.PI;
+    for (let i = 0; i < 60; i++) {
+      const major = i % 5 === 0;
+      c.fillRect(major ? -1 : -.4, -49, major ? 2 : .8, major ? 6 : 2);
+      c.rotate(turn / 60);
+    }
+    for (const [phase, length, width] of [[hour / 12, 26, 4], [minute / 60, 38, 2.4], [now.getSeconds() / 60, 43, .8]]) {
+      c.save();
+      c.rotate(turn * phase);
+      c.fillRect(-width / 2, -length, width, length + 4);
+      c.restore();
+    }
+    c.beginPath();
+    c.arc(0, 0, 3.2, 0, turn);
+    c.fill();
+    return [100, 100];
+  }
+  for (let i = 0; i < levels.length; i++) {
+    const t = now.getTime() / 500;
+    const level = demo ? .14 + .66 * Math.pow(Math.sin(i * .49 + t) * Math.cos(i * .16 - t * .6), 2) : levels[i];
+    const height = 1 + 24 * level;
+    c.fillRect(-50 + i * 100 / levels.length, 12.5 - height, 2.15, height);
+  }
+  return [100, 25];
+}
+
+const layerNames = { ...symbols, ...widgetNames, text: "Текст", stroke: "Мазок" };
 
 function makeLayer(kind, color, size, x = 0.5, y = 0.5) {
   return { kind, color, size, x, y, angle: 0, opacity: 100, stretch: 100 };
@@ -52,7 +108,35 @@ function vitaPoster(layout) {
   ].map(l => ({ ...l, scope: layout, originalSize: l.size }));
 }
 
+function labPoster(layout) {
+  const ink = layout === 29 ? "#151725" : "#f4efff";
+  const accent = layout === 29 ? "#2337d8" : "#c4ff24";
+  const label = (text,x,y,size,color=ink,font="mono") => ({
+    ...makeLayer("text",color,size,x,y), text, font,
+  });
+  const items = layout === 29 ? [
+    makeLayer("stripe",accent,7,.191,.295),
+    label("VITA   /   LOCAL TIME",.306,.295,1.51),
+    label("{TIME}",.302,.44,18.5,ink,"heavy"),
+    label("{DATE}",.274,.548,2.38,accent),
+    makeLayer("line",ink,18,.246,.61),
+    label("FIELD PROTOCOL    01",.251,.653,1.5),
+    label("CITRUS    /    141",.68,.944,1.52),
+  ] : [
+    makeLayer("mark",accent,5,.052,.075),
+    label("VITA    /    KINETIC STUDIES",.19,.075,1.35),
+    label("PHASE",.157,.19,10.8,ink,"heavy"),
+    label("09   /   RESONANCE",.124,.258,1.85,accent),
+    makeLayer("ticks",accent,18,.947,.46),
+    makeLayer("bars",ink,13,.09,.914),
+    label("SYNCHRONIZED    /    09",.841,.924,1.44),
+    makeLayer("plus",accent,2.6,.956,.924),
+  ];
+  return items.map(l => ({...l, scope:layout, originalSize:l.size}));
+}
+
 function poster(layout) {
+  if (labLayouts.includes(layout)) return labPoster(layout);
   if (isPackage(layout)) return vitaPoster(layout);
   const i = layout >= 21 ? layout - 14 : layout - 13;
   if (i < 0 || i > 9 || layout === 20) return [];
@@ -187,7 +271,7 @@ function drawSymbol(c, kind) {
 function createGraphics(canvas, wallpaper) {
   const storage = "prismatic-graphics-v1";
   const initial = () =>
-    [13, 14, 15, 16, 17, 18, 19, 21, 22, 23, ...vitaLayouts].flatMap(poster);
+    [13, 14, 15, 16, 17, 18, 19, 21, 22, 23, ...vitaLayouts, ...labLayouts].flatMap(poster);
   let layers = initial(),
     selected = null,
     editing = false,
@@ -201,9 +285,10 @@ function createGraphics(canvas, wallpaper) {
   const pen = makeLayer("stroke", "#ff4121", 1.5);
   const history = [],
     future = [];
-  const visible = (l) => !l.scope || (l.scope === state.layout && !l.hidden);
+  const visible = l => !l.hidden && (l.scope == null || l.scope === sceneId(state))
+    && (l.only == null || l.only === sceneId(state));
   const hasLabels = () =>
-    layers.some((l) => l.scope === state.layout && !l.hidden);
+    layers.some((l) => l.scope === sceneId(state) && !l.hidden);
   const serialize = () => JSON.stringify(layers);
   const active = () => (painting ? pen : selected);
   const clamp = (v) => Math.min(1, Math.max(0, v));
@@ -249,28 +334,83 @@ function createGraphics(canvas, wallpaper) {
   }
   if (!wallpaper) {
     try {
-      const current = localStorage.getItem("prismatic-graphics-v4");
+      const current = localStorage.getItem("prismatic-graphics-v5");
+      const v4 = localStorage.getItem("prismatic-graphics-v4");
       const v3 = localStorage.getItem("prismatic-graphics-v3");
       const previous = localStorage.getItem("prismatic-graphics-v2");
       load(
-        current ?? v3 ?? previous ?? localStorage.getItem(storage),
+        current ?? v4 ?? v3 ?? previous ?? localStorage.getItem(storage),
         current === null,
       );
+      if (!current && layers.length && !layers.some(l => labLayouts.includes(l.scope)))
+        layers = [...labLayouts.flatMap(poster), ...layers];
       if (!current && layers.length && !layers.some((l) => l.scope === 21))
         layers = [...[21, 22, 23].flatMap(poster), ...layers];
     } catch {}
   }
 
+  let shortcuts = [];
+  const hostControls = widgetProperties();
+  function applyWidgets(properties) {
+    for (const [key, prop] of Object.entries(hostControls)) {
+      if (properties[key] != null) prop.value = properties[key].value;
+    }
+    const value = key => hostControls[key].value;
+    const mode = Number(value("liveclock"));
+    const x = value("livex") / 100, y = value("livey") / 100;
+    const size = value("livesize") / 100;
+    const color = wallpaperSettings({c1:hostControls.livecolor}).c1 || "#ffffff";
+    shortcuts = [];
+    let offset = 0;
+    function add(kind, width, text, font) {
+      shortcuts.push({...makeLayer(kind, color, size * width, x, y), text, font, offset});
+    }
+    if (mode === 3) {
+      add("dial", 20);
+      offset = .14;
+    } else if (mode) {
+      add("text", mode === 1 ? 10 : 6, mode === 1 ? "{TIME}" : "{SECONDS}", "heavy");
+      offset = .087;
+    }
+    if (value("livedate")) {
+      add("text", 2.4, "{DATE}", "mono");
+      offset += .073;
+    }
+    if (value("liveaudio")) add("spectrum", 26);
+  }
+
+  const levels = new Float32Array(32);
+  let liveInterval = 0, lastLive = -1, listening = false, audioVisible = false;
+  function receiveAudio(samples) {
+    if (!audioVisible || paused) return;
+    for (let i = 0; i < levels.length; i++) {
+      const k = i * 2;
+      const amp = (samples[k] + samples[k + 1] + samples[64 + k] + samples[65 + k]) / 4;
+      levels[i] = Math.max(levels[i] * .83, Math.min(1, Math.sqrt(Math.max(0, amp))));
+    }
+  }
+  function tick() {
+    if (!liveInterval) return;
+    const stamp = Math.floor(Date.now() / liveInterval);
+    if (stamp === lastLive) return;
+    lastLive = stamp;
+    redraw();
+  }
+
   function draw(c, w, h, interactive = false) {
+    const now = new Date();
+    const demo = !wallpaper && typeof window.wallpaperRegisterAudioListener !== "function";
+    let interval = Infinity;
+    let spectrum = false;
     const unit = Math.min(w, h) / 100;
     if (interactive) {
       hits = [];
       handle = null;
     }
-    for (const l of layers) {
+    for (const l of shortcuts.length ? layers.concat(shortcuts) : layers) {
       if (!visible(l)) continue;
       c.save();
-      c.translate(l.x * w, l.y * h);
+      c.translate(l.x * w, l.y * h + (l.offset || 0) * unit * hostControls.livesize.value);
       c.rotate((l.angle * Math.PI) / 180);
       const scale = (unit * l.size) / 100;
       c.scale((scale * l.stretch) / 100, scale);
@@ -288,7 +428,13 @@ function createGraphics(canvas, wallpaper) {
         c.font = fonts[l.font];
         c.textAlign = "center";
         c.textBaseline = "middle";
-        const lines = l.text.split("\n");
+        const dynamic = /\{(TIME|DATE|SECONDS)\}/.test(l.text);
+        if (dynamic) interval = Math.min(interval, l.text.includes("{SECONDS}") ? 1000 : 60000);
+        if (dynamic && l.scope == null) {
+          c.shadowBlur = 3 * unit / 6;
+          c.shadowColor = gray > 127 ? "#0009" : "#fff8";
+        }
+        const lines = (dynamic ? liveCaption(l.text, now) : l.text).split("\n");
         const width = Math.max(40, ...lines.map((s) => c.measureText(s).width));
         // Keep lettering inside a portrait canvas without distorting glyphs.
         const fit = l.scope
@@ -306,6 +452,10 @@ function createGraphics(canvas, wallpaper) {
           c.fillText(s, 0, (i - (lines.length - 1) / 2) * 110),
         );
         bounds = [width, lines.length * 110];
+      } else if (Object.hasOwn(widgetNames, l.kind)) {
+        spectrum ||= l.kind === "spectrum";
+        interval = Math.min(interval, l.kind === "dial" ? 1000 : 60000);
+        bounds = drawWidget(c, l.kind, now, levels, demo);
       } else if (l.kind === "stroke") {
         c.lineCap = c.lineJoin = "round";
         c.lineWidth = 100;
@@ -345,6 +495,14 @@ function createGraphics(canvas, wallpaper) {
       }
       c.restore();
     }
+    if (interactive) {
+      audioVisible = spectrum;
+      if (spectrum && !listening && typeof window.wallpaperRegisterAudioListener === "function") {
+        listening = true;
+        window.wallpaperRegisterAudioListener(receiveAudio);
+      }
+      liveInterval = spectrum ? 1000 / Math.min(30, hostFPS, state.fps) : Number.isFinite(interval) ? interval : 0;
+    }
   }
 
   function redraw() {
@@ -359,7 +517,7 @@ function createGraphics(canvas, wallpaper) {
     draw(c, w, h, true);
   }
   function composite(source) {
-    if (!layers.some(visible)) return source;
+    if (!shortcuts.length && !layers.some(visible)) return source;
     const out = document.createElement("canvas");
     out.width = source.width;
     out.height = source.height;
@@ -378,8 +536,8 @@ function createGraphics(canvas, wallpaper) {
     y: ["Позиция Y", 0, 100],
   };
   function refresh() {
-    if (lastLayout !== state.layout) {
-      lastLayout = state.layout;
+    if (lastLayout !== sceneId(state)) {
+      lastLayout = sceneId(state);
       if (selected && !visible(selected)) selected = null;
     }
     redraw();
@@ -398,7 +556,7 @@ function createGraphics(canvas, wallpaper) {
     $("typeProps").hidden = l?.kind !== "text";
     $("layerActions").hidden = painting;
     $("posterControls").hidden =
-      state.layout < 13 || state.layout === 20 || state.layout === 27;
+      sceneId(state) < 13 || sceneId(state) === 20 || sceneId(state) === 27;
     $("toggleLabels").textContent = hasLabels()
       ? "Скрыть разметку"
       : "Показать разметку";
@@ -413,6 +571,12 @@ function createGraphics(canvas, wallpaper) {
         ? "Тяните за угол для поворота и масштаба."
         : "Перетаскивайте объекты на холсте. ◇ — разметка пресета.";
     if (!l) return;
+    $("localLayerRow").hidden = painting || l.scope != null;
+    $("localLayer").checked = l.only != null;
+    if (l.kind === "spectrum") $("layerHint").textContent =
+      "В браузере показан пример. В Wallpaper Engine полосы реагируют на системный звук.";
+    if (l.kind === "text" && /\{(TIME|DATE|SECONDS)\}/.test(l.text)) $("layerHint").textContent =
+      "Добавляйте подписи к {TIME}, {SECONDS} и {DATE}. В PNG сохраняется текущий момент.";
     $("ink").value = l.color;
     if (l.kind === "text") {
       $("caption").value = l.text;
@@ -430,7 +594,7 @@ function createGraphics(canvas, wallpaper) {
 
   function save() {
     try {
-      localStorage.setItem("prismatic-graphics-v4", serialize());
+      localStorage.setItem("prismatic-graphics-v5", serialize());
     } catch {
       notify("Память браузера заполнена. Сохраните результат в PNG.");
     }
@@ -513,6 +677,24 @@ function createGraphics(canvas, wallpaper) {
     );
   }
   function setup() {
+    $("addWidget").onclick = () => {
+      const kind = $("widgetType").value;
+      const tokens = {time:"{TIME}", seconds:"{SECONDS}", date:"{DATE}"};
+      const color = rgb(state.bg).reduce((a,b) => a+b) > 1.65 ? "#141522" : "#fafaff";
+      const token = tokens[kind];
+      const size = {time:10, seconds:7, date:3, day:26, dial:22, spectrum:30}[kind];
+      const y = {time:.39, seconds:.39, date:.48, day:.58, dial:.71, spectrum:.65}[kind];
+      const l = makeLayer(token ? "text" : kind, color, size, .18, y);
+      if (token) Object.assign(l, {text:token, font:kind === "time" ? "heavy" : "mono"});
+      insert(l);
+    };
+    $("localLayer").onchange = e => {
+      if (!selected || selected.scope != null) return;
+      change(() => {
+        if (e.target.checked) selected.only = sceneId(state);
+        else delete selected.only;
+      });
+    };
     $("addText").onclick = () => {
       insert({
         ...makeLayer("text", pen.color, 8, 0.4, 0.36),
@@ -547,14 +729,14 @@ function createGraphics(canvas, wallpaper) {
     $("toggleLabels").onclick = () =>
       change(() => {
         const hide = hasLabels();
-        for (const l of layers) if (l.scope === state.layout) l.hidden = hide;
+        for (const l of layers) if (l.scope === sceneId(state)) l.hidden = hide;
         if (selected?.scope) selected = null;
       });
     $("restoreLabels").onclick = () =>
       change(() => {
         layers = [
-          ...poster(state.layout),
-          ...layers.filter((l) => l.scope !== state.layout),
+          ...poster(sceneId(state)),
+          ...layers.filter((l) => l.scope !== sceneId(state)),
         ];
         selected = null;
       });
@@ -754,6 +936,8 @@ function createGraphics(canvas, wallpaper) {
   if (!wallpaper) setup();
   return {
     refresh,
+    tick,
+    applyWidgets,
     serialize,
     load,
     composite,

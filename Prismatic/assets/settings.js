@@ -68,6 +68,9 @@ const paletteNames = {
   Rose: "Роза",
 };
 const ranges = {
+  metal: ["Металл деталей", 0, 100],
+  gloss: ["Глянец пластика", 0, 100],
+  relief: ["Фактура пластика", 0, 100],
   opening: ["Раскрытие", 0, 100],
   yaw: ["Разворот", -180, 180],
   pitch: ["Высота камеры", -180, 180],
@@ -90,6 +93,11 @@ const ranges = {
   randomInterval: ["Интервал, сек.", 10, 180],
 };
 const base = {
+  metal: 88,
+  gloss: 60,
+  relief: 46,
+  kinetic: false,
+  capsuleMode: 0,
   opening: 0,
   roll: 0,
   spin: 0,
@@ -135,7 +143,19 @@ const colorValues = (values) =>
 const rgb = (hex) =>
   [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255);
 const isShipLayout = (layout) => [16, 17, 20].includes(layout);
-const isPackage = (layout) => [24, 25, 26, 28].includes(layout);
+// Internal drawing and poster IDs. The capsule remains a single catalog item.
+const labLayouts = [29, 30];
+const capsulePalettes = [
+  palettes.Berry,
+  ["#e8e7dd","#141828","#fc5829","#faf9f2","#efff87","#2435cc"],
+  ["#090718","#141125","#c4ff24","#f3efff","#ff4a96","#6640ff"],
+];
+const capsuleModes = ["Классика", "Циферблат", "Резонанс"];
+function sceneId(settings) {
+  return settings.layout === 24 && settings.capsuleMode
+    ? labLayouts[settings.capsuleMode - 1] : settings.layout;
+}
+const isPackage = (layout) => [24, 25, 26, 28, ...labLayouts].includes(layout);
 const isObject = (layout) => (layout >= 21 && layout <= 23) || layout === 27;
 const canOrbit = (layout) =>
   isShipLayout(layout) || isObject(layout) || isPackage(layout);
@@ -171,6 +191,7 @@ const presets = [
       ...textureDefaults,
       ...colorValues(palettes[palette]),
       layout: 21 + i,
+      opening: 0,
       yaw: 0,
       pitch: 0,
       roll: 0,
@@ -365,6 +386,9 @@ const storageKey = "prismatic-v1";
 
 function normalizeSettings(values) {
   const result = {};
+  if (labLayouts.includes(Number(values?.layout))) {
+    values = {...values, capsuleMode: Number(values.layout) - 28, layout: 24};
+  }
   for (const [key, value] of Object.entries(values ?? {})) {
     if (!Object.prototype.hasOwnProperty.call(base, key)) continue;
     if (key in colors) {
@@ -376,7 +400,7 @@ function normalizeSettings(values) {
     } else {
       const number = Number(value);
       if (!Number.isFinite(number)) continue;
-      const [, min, max] = ranges[key] ?? ["", 0, layouts.length - 1];
+      const [, min, max] = ranges[key] ?? ["", 0, key === "capsuleMode" ? 2 : layouts.length - 1];
       result[key] = Math.min(max, Math.max(min, Math.round(number)));
     }
   }
@@ -417,6 +441,25 @@ function wallpaperSettings(properties) {
   return values;
 }
 
+// Wallpaper Engine shortcuts are independent of the editor's saved layers.
+function widgetProperties() {
+  const slider = (text, value, min = 0, max = 100) => ({
+    type: "slider", text, value, min, max, precision: 0,
+  });
+  return {
+    liveclock: {
+      type:"combo", text:"Часы", value:"0",
+      options:["Выкл.", "Часы и минуты", "С секундами", "Циферблат"].map((label,i)=>({label,value:String(i)})),
+    },
+    livedate: {type:"bool", text:"Показывать дату", value:false},
+    liveaudio: {type:"bool", text:"Спектр музыки", value:false},
+    livex: slider("Виджеты · позиция X", 18),
+    livey: slider("Виджеты · позиция Y", 43),
+    livesize: slider("Виджеты · масштаб", 100, 25, 200),
+    livecolor: {type:"color", text:"Цвет виджетов", value:"1 1 1"},
+  };
+}
+
 function wallpaperConfig(settings, deformation = "", layers = "") {
   const properties = {};
   let order = 0;
@@ -448,6 +491,11 @@ function wallpaperConfig(settings, deformation = "", layers = "") {
       precision: 0,
     });
   }
+  put("kinetic", {text:"Кинетика предметов", type:"bool", value:settings.kinetic});
+  put("capsuleMode", {
+    text: "Режим капсулы", type: "combo", value: String(settings.capsuleMode),
+    options: capsuleModes.map((label, index) => ({label, value: String(index)})),
+  });
   put("animate", { text: "Анимация", type: "bool", value: settings.animate });
   put("autoRandom", {
     text: "Автосмена композиции",
@@ -459,6 +507,7 @@ function wallpaperConfig(settings, deformation = "", layers = "") {
     type: "bool",
     value: settings.monochrome,
   });
+  for (const [key, property] of Object.entries(widgetProperties())) put(key, property);
   put("prismaticlayers", {
     text: "Графические слои",
     type: "textinput",

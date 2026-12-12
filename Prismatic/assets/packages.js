@@ -263,7 +263,11 @@ function createPackPass(gl, compile, target) {
    attribute vec2 tex;
    uniform vec3 orbit,shift,part;
    uniform float size,twist,tilt,crop;
-   varying vec3 N,P;
+   uniform vec2 slice;
+   varying vec3 N,P,viewPos,shadowPos,T;
+   varying float capFace;
+   uniform highp float alloy;
+   uniform highp float light,shadowPass;
    varying vec2 uv;
    mat2 rot(float a){return mat2(cos(a),sin(a),-sin(a),cos(a));}
    vec3 turn(vec3 p){
@@ -278,21 +282,107 @@ function createPackPass(gl, compile, target) {
      return p;
    }
    void main(){
-     P=pos;uv=tex;N=turn(piece(normal));
+     capFace=abs(normal.y);
+     P=pos;uv=vec2(tex.x, slice.x+tex.y*slice.y);N=turn(piece(normal));
      vec3 q=turn(piece(pos)+part)*size+shift;
-     gl_Position=vec4(q.xy*crop,-q.z*.8,1.);
+     viewPos=q;
+     vec3 tangent=alloy>0.?vec3(-pos.z,0.,pos.x):vec3(1.,0.,0.);
+     T=turn(piece(tangent));
+     vec3 key=normalize(vec3(-.72+light,.87,.62));
+     vec3 across=normalize(cross(vec3(0,1,0),key));
+     vec3 projected=vec3(dot(across,q),dot(cross(key,across),q),-dot(q,key))*.95;
+     shadowPos=.5+.5*projected;
+     gl_Position=vec4(mix(vec3(q.xy*crop,-q.z*.8),projected,shadowPass),1.);
    }`,
   );
   const fs = compile(
     gl.FRAGMENT_SHADER,
     `
    precision highp float;
-   varying vec3 N,P;
+   varying vec3 N,P,viewPos,shadowPos,T;
+   varying float capFace;
+   uniform highp float alloy;
+   uniform highp float light,shadowPass;
    varying vec2 uv;
    uniform sampler2D label;
    uniform vec3 tint;
-   uniform float printed,ridges,light,finish;
+   uniform float printed,ridges,finish;
+   uniform sampler2D shadowMap;
+   uniform vec3 filling;
+   ` + plasticGLSL + `
+   // The cut face belongs to the shell mesh. No stacked decals or plates
+   // cross it when the pieces close. Local coordinates keep pulp stationary.
+   vec3 cutFace(vec3 n,float vis,float diffuse){
+     vec2 p=P.xz;
+     bool citrus=filling.x==1.;
+     bool twin=filling.x==2.;
+     bool outside=(filling.y==0. && P.y<0.) || (filling.y==filling.z-1. && P.y>0.);
+     vec2 halfBox=citrus?vec2(.152):twin?vec2(.326,.137):vec2(.099,.061);
+     float radius=citrus?.152:twin?.112:.012;
+     vec2 v=abs(p)-halfBox+radius;
+     float depth=radius-length(max(v,0.))-min(max(v.x,v.y),0.);
+     vec3 shellColor=texture2D(label,vec2(.50,uv.y),-8.).rgb;
+     if(outside){
+       float edge=abs(depth-.016);
+       vec3 cap=shellColor*(.92-.44*exp(-edge*620.));
+       return cap*(.55+.47*diffuse*vis)+vec3(.11)*exp(-abs(depth-.019)*540.);
+     }
+     float wall=citrus?.014:twin?.016:.009;
+     if(twin)depth=min(depth,abs(p.x)+.008);
+     float inside=depth-wall;
+     vec3 seed=vec3(p*33.,filling.y+(P.y>0.?1.:0.));
+     float pulp=resinNoise(seed)+.46*resinNoise(seed*3.1)+.26*resinNoise(seed*7.9);
+     vec3 fruit;
+     if(citrus){
+       float r=length(p);
+       float a=atan(p.y,p.x)+pulp*.059+seed.z*.047;
+       float segment=abs(sin(a*5.))*r;
+       float membrane=1.-smoothstep(.0007,.0028,segment);
+       membrane=max(membrane,1.-smoothstep(.009,.014,r+pulp*.005));
+       membrane=max(membrane,1.-smoothstep(.003,.008,inside+pulp*.004));
+       fruit=mix(vec3(1.,.23,.055),vec3(1.,.72,.085),.49+pulp*.65+.16*sin(a*10.));
+       fruit=mix(fruit,vec3(1.,.94,.64),membrane*.86);
+     }else if(twin){
+       vec3 mango=mix(vec3(1.,.32,.016),vec3(1.,.84,.12),.55+pulp*.68);
+       vec3 lime=mix(vec3(.32,.68,.025),vec3(.88,1.,.24),.53+pulp*.8);
+       fruit=p.x<0.?mango:lime;
+     }else{
+       fruit=mix(vec3(.32,.074,.032),vec3(.93,.59,.22),.46+pulp*.94);
+       fruit=mix(fruit,vec3(1.,.86,.55),smoothstep(.25,.36,pulp));
+     }
+     // Small air bubbles and a curved meniscus along the container wall.
+     vec2 grid=p*58.;
+     vec3 cell=vec3(floor(grid),seed.z);
+     vec2 b=fract(grid)-.5+.32*vec2(resinHash(cell)-.5,resinHash(cell+1.)-.5);
+     float bead=length(b)-.08-.13*resinHash(cell+2.);
+     float bubbles=step(.73,resinHash(cell+3.));
+     float shine=(citrus||twin)?exp(-abs(bead)*15.)*bubbles:0.;
+     float rim=exp(-abs(inside-.0045)*430.);
+     float gloss=pow(max(0.,dot(reflect(vec3(0.,0.,-1.),n),normalize(vec3(-.6,.8,.55)))),12.);
+     fruit*=.87+.13*vis+.14*pulp-.2*rim;
+     fruit+=vec3(1.,.97,.78)*(.52*shine+.28*rim+.42*gloss+.07);
+     vec3 lip=mix(shellColor,vec3(1.,.95,.85),.56);
+     lip*=.86+.15*cos(inside*440.);
+     return mix(lip,fruit,smoothstep(-.001,.001,inside))*(.67+.34*diffuse*vis+.1*vis);
+   }
+   float visibility(float facing){
+     float bias=.0012+.002*(1.-facing);
+     float result=0.;
+     for(int j=-1;j<=1;j++)for(int i=-1;i<=1;i++){
+       vec2 uvLight=shadowPos.xy+vec2(float(i),float(j))*.0016;
+       vec2 rg=texture2D(shadowMap,uvLight).rg;
+       float z=rg.r+rg.g/255.;
+       result+=smoothstep(-.0018,.0018,z+bias-shadowPos.z);
+     }
+     return result/9.;
+   }
    void main(){
+     if(shadowPass>.5){
+       float z=gl_FragCoord.z;
+       float f=fract(z*255.);
+       gl_FragColor=vec4(z-f/255.,f,0.,1.);
+       return;
+     }
      vec3 n=normalize(N);
      vec3 base=mix(tint,texture2D(label,uv).rgb,printed);
      float rib=sin(uv.x*6.283185*ridges);
@@ -302,17 +392,25 @@ function createPackPass(gl, compile, target) {
        base*=1.-.19*groove;
      }
      vec3 key=normalize(vec3(-.72+light,.87,.62));
-     vec3 v=vec3(0.,0.,1.), r=reflect(-v,n);
-     float edge=pow(1.-abs(n.z),3.);
      float d=max(0.,dot(n,key));
+     float vis=visibility(d);
+     if(filling.x>0. && capFace>.9999){
+       gl_FragColor=vec4(cutFace(n,vis,d),1.);
+       return;
+     }
      float bounce=max(0.,dot(n,normalize(vec3(.88,-.36,.15))));
-     float spec=pow(max(0.,dot(n,normalize(key+v))),32.);
-     float stripe=exp(-19.*abs(r.x+.61-light*.37))*smoothstep(-.4,.4,r.z);
-     float rim=pow(max(0.,dot(n,normalize(vec3(.94,.37,.09)))),16.);
      float seam=.85+.15*smoothstep(0.,.04,min(uv.y,1.-uv.y));
-     vec3 c=base*(.46+.64*d+.21*bounce)*seam;
-     c+=finish*(.18*spec+.33*stripe+.44*rim+.17*edge)*vec3(.95,.97,1.);
-     c+=.027*max(0.,n.y);
+     float ink=1.-smoothstep(.09,.36,max(base.r,max(base.g,base.b)));
+     float polish=finish-.31*ink-.16*printed;
+     float fill=.125*max(0.,n.z)+.045*max(0.,n.y);
+     vec3 body=base*(.39+.62*d*vis+.17*bounce+fill)*seam;
+     body+=.014*max(0.,n.y);
+     vec3 c=plasticLight(body,P,n,viewPos,polish,seam*(.48+.52*vis),light);
+     if(alloy!=0. && uMetal>0.){
+       float brush=alloy>0.?length(P.xz)+P.y:P.y+P.z;
+       vec3 metal=brushedAlloy(n,viewPos,normalize(T+vec3(.00001)),brush,light);
+       c=mix(c,metal*(.56+.26*vis+.18*d)*seam*(1.-.26*groove),uMetal*abs(alloy));
+     }
      gl_FragColor=vec4(c,1.);
    }`,
   );
@@ -331,13 +429,15 @@ function createPackPass(gl, compile, target) {
       "part",
       "size",
       "crop",
+      "slice",
       "twist",
       "tilt",
       "tint",
       "printed",
       "ridges",
       "light",
-      "finish",
+      "finish", "alloy", "uMetal",
+      "filling", "shadowPass", "shadowMap", "uPlastic",
       "label",
     ].map((k) => [k, gl.getUniformLocation(program, k)]),
   );
@@ -347,7 +447,8 @@ function createPackPass(gl, compile, target) {
   const depth = gl.createRenderbuffer();
   const surfaces = new Map(),
     labels = new Map();
-  let buffer, side, palette;
+  let buffer, side, palette, shadows;
+  const shadowSize = Math.min(1536, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE));
   const anisotropy = gl.getExtension("EXT_texture_filter_anisotropic");
   const maxFilter = anisotropy ? Math.min(4, gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 1;
   function texture(key, state) {
@@ -391,7 +492,8 @@ function createPackPass(gl, compile, target) {
     twist = 0,
     tilt = 0,
     ridges = 0,
-    finish = 0.78,
+    alloy = 0,
+    filling = null,
   ) {
     const key = JSON.stringify(rows);
     if (!surfaces.has(key)) {
@@ -409,26 +511,31 @@ function createPackPass(gl, compile, target) {
     gl.uniform3fv(uniforms.tint, rgb(color || "#ffffff"));
     gl.uniform1f(uniforms.printed, color ? 0 : 1);
     gl.uniform1f(uniforms.ridges, ridges);
-    gl.uniform1f(uniforms.finish, finish);
+    gl.uniform1f(uniforms.finish, ridges ? .43 : .76);
+    gl.uniform1f(uniforms.alloy, alloy);
+    gl.uniform3fv(uniforms.filling, filling || [0,0,0]);
     gl.uniform3fv(uniforms.part, xyz);
     gl.uniform1f(uniforms.twist, twist);
     gl.uniform1f(uniforms.tilt, tilt);
     gl.drawArrays(gl.TRIANGLES, 0, count);
   }
   const round = (r, h, b = 0.002) => rounded(r, r, h, r, b);
+  // Positive for turned parts, negative for straight brushed inserts.
+  const metal = (rows, color, xyz, twist=0, tilt=0, ribs=0, amount=1) =>
+    draw(rows,color,xyz,twist,tilt,ribs,amount);
   function bottle(s, f) {
     texture("bottle", s);
     draw(rounded(0.129, 0.129, 0.251, 0.129, 0.012), null, [0, -0.045, 0]);
-    draw(round(0.117, 0.006), s.c1, [0, -0.296, 0]);
+    metal(round(0.117, 0.006), s.c1, [0, -0.296, 0]);
     draw(round(0.108, 0.005), s.c2, [0, -0.301, 0]);
     draw(round(0.119, 0.013), s.c1, [0, 0.209, 0]);
-    draw(round(0.084, 0.036), s.c3, [0, 0.232, 0]);
+    metal(round(0.084, 0.036), s.c3, [0, 0.232, 0]);
     for (let j = 0; j < 3; j++)
       draw(round(0.089, 0.003, 0.001), s.c2, [0, 0.226 + j * 0.011, 0]);
     draw(round(0.079, 0.003), s.c1, [0, 0.268, 0]);
     draw(round(0.063, 0.004), s.c4, [0, 0.269, 0]);
     const gap = 0.106 * f;
-    draw(round(0.129, 0.012), s.c2, [0, 0.219 + gap * 0.56, 0], f, 0, 84);
+    metal(round(0.129, 0.012), s.c2, [0, 0.219 + gap * 0.56, 0], f, 0, 84, .89);
     draw(round(0.125, 0.003), s.c1, [0, 0.231 + gap * 0.56, 0]);
     draw(round(0.129, 0.043, 0.008), s.c2, [0, 0.277 + gap, 0], f * 2.7);
     draw(round(0.106, 0.002, 0.001), s.c1, [0, 0.32 + gap, 0]);
@@ -443,23 +550,69 @@ function createPackPass(gl, compile, target) {
       );
     }
   }
-  function twin(s, f) {
+  // Each collar carries its own horizontal strip of the continuous print.
+  function resonator(s, f, time) {
+    texture("bottle", s);
+    const step = .053 + .041 * f;
+    const wave = time * 1.88;
+    for (let j = -4; j <= 4; j++) {
+      const phase = wave + j * .88;
+      const x = .119 * f * Math.sin(phase);
+      const z = .119 * f * Math.cos(phase);
+      const y = j * step;
+      const twist = .65 * f * Math.sin(phase);
+      gl.uniform2f(uniforms.slice, (4 - j) / 9, 1 / 9);
+      draw(round(.152, .025, .004), null, [x, y, z], twist, 0, 0, 0, [1,j+4,9]);
+      if (j === 4) {
+        const angle = twist + .46;
+        for (let k = -1; k <= 1; k++) {
+          draw(rounded(.01,.048,.002,.006,.001),s.c1,
+            [x+k*.029*Math.cos(angle),y+.026,z+k*.029*Math.sin(angle)],angle);
+        }
+      }
+      gl.uniform2f(uniforms.slice, 0, 1);
+    }
+  }
+
+  // Print each band with its portion of the original UV range. Only the
+  // transforms move, so the mesh cache stays bounded throughout the cycle.
+  function bands(count, width, depth, halfHeight, radius, center, amount, phase, direction) {
+    const half = halfHeight / count;
+    const spread = direction ? .108 : .124;
+    for (let i=0; i<count; i++) {
+      const row = 2*i/(count-1)-1;
+      const weight = amount * Math.sin(Math.PI * i / (count-1));
+      const turn = direction ? direction * weight * (row*2.6 + .68*Math.sin(phase*2)) : 0;
+      const wave = Math.sin(row*3 + phase*2);
+      const x = weight * wave * (direction ? .044 : .093);
+      const z = weight * Math.cos(row*3 + phase*2) * (direction ? .041 : .085);
+      const y = center + half*(2*i-count+1) + row*spread*amount;
+      gl.uniform2f(uniforms.slice, (count-1-i)/count, 1/count);
+      draw(rounded(width,depth,half-.00045,radius,.003), null,[x,y,z],turn,0,0,0,[direction ? 3 : 2,i,count]);
+      gl.uniform2f(uniforms.slice,0,1);
+    }
+  }
+
+  function twin(s, f, phase) {
     texture("twin", s);
-    draw(rounded(0.326, 0.137, 0.126, 0.112, 0.021), null, [0, -0.062, 0]);
-    draw(rounded(0.306, 0.119, 0.012, 0.097, 0.007), s.c1, [0, -0.187, 0]);
-    draw(rounded(0.293, 0.113, 0.012, 0.088, 0.007), s.c3, [0, -0.194, 0]);
-    draw(rounded(0.16, 0.097, 0.012, 0.036, 0.007), s.c3, [0, 0.07, 0]);
+    const split = s.kinetic ? f : 0;
+    const offset = .124 * split;
+    if (s.kinetic) bands(5,.326,.137,.126,.112,-.062,split,phase,0);
+    else draw(rounded(0.326, 0.137, 0.126, 0.112, 0.021), null, [0, -0.062, 0]);
+    draw(rounded(0.306, 0.119, 0.012, 0.097, 0.007), s.c1, [0, -0.187-offset, 0]);
+    draw(rounded(0.293, 0.113, 0.012, 0.088, 0.007), s.c3, [0, -0.194-offset, 0]);
+    draw(rounded(0.16, 0.097, 0.012, 0.036, 0.007), s.c3, [0, 0.07+offset, 0]);
     for (const side of [-1, 1]) {
       const a = -side * 0.36;
       const at = (y) => [
         side * 0.209 - y * Math.sin(a),
-        0.038 + y * Math.cos(a),
+        0.038 + offset + y * Math.cos(a),
         0,
       ];
       draw(
         [
-          [-0.05, 0.112],
-          [0.012, 0.112],
+          [s.kinetic ? .018 : -0.05, 0.112],
+          [s.kinetic ? .026 : .012, 0.112],
           [0.058, 0.096],
           [0.091, 0.068],
           [0.106, 0.066],
@@ -469,10 +622,10 @@ function createPackPass(gl, compile, target) {
         0,
         a,
       );
-      draw(round(0.068, 0.007), s.c1, at(0.105), 0, a);
-      draw(round(0.054, 0.015), s.c3, at(0.122), 0, a, 38);
+      metal(round(0.068, 0.007), s.c1, at(0.105), 0, a);
+      metal(round(0.054, 0.015), s.c3, at(0.122), 0, a, 38);
       draw(round(0.044, 0.002, 0.001), s.c1, at(0.137), 0, a);
-      const lift = 0.118 * (side < 0 ? f : f * f);
+      const lift = (s.kinetic ? .072 : .118) * (side < 0 ? f : f * f);
       draw(
         round(0.073, 0.015, 0.004),
         s.c2,
@@ -499,33 +652,35 @@ function createPackPass(gl, compile, target) {
       draw(round(0.012, 0.002, 0.001), s.c4, at(0.203 + lift), 0, a);
     }
   }
-  function stick(s, f, dark) {
+  function stick(s, f, dark, phase) {
     texture(dark ? "dark" : "light", s);
     const casing = dark ? s.c1 : s.c2;
-    draw(rounded(0.099, 0.061, 0.266, 0.012, 0.005), null, [0, -0.027, 0]);
-    draw(rounded(0.097, 0.058, 0.005, 0.009, 0.002), s.c1, [0, 0.241, 0]);
-    draw(rounded(0.085, 0.044, 0.05, 0.009, 0.004), s.c3, [
+    const offset = s.kinetic ? .108*f : 0;
+    if (s.kinetic) bands(9,.099,.061,.266,.012,-.027,f,phase,dark ? -1 : 1);
+    else draw(rounded(0.099, 0.061, 0.266, 0.012, 0.005), null, [0, -0.027, 0]);
+    metal(rounded(0.097, 0.058, 0.005, 0.009, 0.002), s.c1, [0, 0.241+offset, 0],0,0,0,-.94);
+    metal(rounded(0.085, 0.044, s.kinetic ? .043 : .05, 0.009, 0.004), s.c3, [
       0,
-      0.257 + f * 0.025,
+      0.257 + offset + f * 0.025 + (s.kinetic ? .007 : 0),
       0,
-    ]);
+    ],0,0,0,-1);
     for (let j = 0; j < 3; j++)
       draw(rounded(0.08, 0.046, 0.002, 0.004, 0.001), s.c1, [
         0,
-        0.253 + j * 0.01 + f * 0.025,
+        0.253 + offset + j * 0.01 + f * 0.025,
         0,
       ]);
     draw(rounded(0.1, 0.062, 0.032, 0.011, 0.006), casing, [
       0,
-      0.279 + f * 0.103,
+      0.279 + offset + f * 0.103,
       0,
     ]);
     draw(rounded(0.043, 0.024, 0.002, 0.009, 0.001), s.c4, [
       0,
-      0.311 + f * 0.103,
+      0.311 + offset + f * 0.103,
       0,
     ]);
-    draw(rounded(0.095, 0.058, 0.004, 0.007, 0.002), s.c1, [0, -0.293, 0]);
+    draw(rounded(0.095, 0.058, 0.004, 0.007, 0.002), s.c1, [0, -0.293-offset, 0]);
   }
   return (w, h, time, state) => {
     const limit = Math.min(
@@ -533,7 +688,8 @@ function createPackPass(gl, compile, target) {
       gl.getParameter(gl.MAX_TEXTURE_SIZE),
     );
     // Leave room for fully extended lids at arbitrary orbit angles.
-    const crop = state.layout === 28 ? 1.1 : state.layout === 25 ? 1.54 : 1.72;
+    const kinetic = state.kinetic && [25,26,28].includes(state.layout);
+    const crop = kinetic ? (state.layout === 28 ? 1.01 : 1.35) : state.layout === 30 ? 1.48 : state.layout === 28 ? 1.1 : state.layout === 25 ? 1.54 : 1.72;
     const next = Math.min(limit, 4096, Math.ceil(Math.min(w, h) * 1.78 * 3 / crop));
     gl.activeTexture(gl.TEXTURE2);
     if (side !== next) {
@@ -562,6 +718,8 @@ function createPackPass(gl, compile, target) {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(program);
     gl.uniform1f(uniforms.crop, crop);
+    gl.uniform1f(uniforms.uMetal, state.metal / 100);
+    gl.uniform2f(uniforms.uPlastic, state.gloss / 100, state.relief / 100);
     for (const a of attrs) gl.enableVertexAttribArray(a);
     gl.activeTexture(gl.TEXTURE4);
     gl.uniform1i(uniforms.label, 4);
@@ -577,41 +735,84 @@ function createPackPass(gl, compile, target) {
     const f = 0.5 - 0.5 * Math.cos(time * 0.94 + phase);
     const rad = Math.PI / 180;
     function pose(x, y, z, scale, yaw, pitch, roll, delay = 0) {
+      // The nine collars and their orbit share a single loop period.
+      const rate = frequency => state.layout === 30 || kinetic ? .94 : frequency;
       gl.uniform3f(
         uniforms.orbit,
         state.yaw * rad +
           yaw +
-          0.15 * (Math.sin(time * 0.6 + delay) - Math.sin(delay)),
-        state.pitch * rad + pitch + 0.09 * Math.sin(time * 0.5),
-        state.roll * rad + roll + 0.05 * Math.sin(time * 0.71),
+          0.15 * (Math.sin(time * rate(.6) + delay) - Math.sin(delay)),
+        state.pitch * rad + pitch + 0.09 * Math.sin(time * rate(.5)),
+        state.roll * rad + roll + 0.05 * Math.sin(time * rate(.71)),
       );
       gl.uniform3f(
         uniforms.shift,
         x,
-        y + 0.019 * Math.sin(time * 0.86 + delay),
+        y + 0.019 * Math.sin(time * rate(.86) + delay),
         z,
       );
       gl.uniform1f(uniforms.size, scale);
     }
-    if (state.layout === 24) {
+    function renderParts() {
+    gl.uniform2f(uniforms.slice, 0, 1);
+    if (state.layout === 29) {
+      pose(0, -.008, 0, .98, -.18, .32, .27);
+      bottle(state, f);
+    } else if (state.layout === 30) {
+      pose(0, 0, 0, 1.02, .12, .43, -.68);
+      resonator(state, f, time);
+    } else if (state.layout === 24) {
       pose(0, -0.026, 0, 1.18, 0.06, 0.33, -0.32);
       bottle(state, f);
     } else if (state.layout === 25) {
-      pose(0, -0.018, 0, 1.16, 0.22, 0.35, 0.13);
-      twin(state, f);
+      pose(0, -.018, 0, kinetic ? 1.16-.24*f : 1.16, .22, .35, .13);
+      twin(state, f, time*.94);
     } else if (state.layout === 26) {
-      pose(-0.153, 0.014, 0.15, 1.06, -0.23, 0.27, -0.23);
-      stick(state, f, false);
-      pose(0.154, -0.03, -0.13, 1.04, 0.36, 0.25, -0.22, 1.7);
-      stick(state, f * f, true);
+      const spread = kinetic ? f : 0;
+      pose(-.153-.064*spread,.014,.15,1.06-.22*spread,-.23,.27,-.23+.46*spread);
+      stick(state, f, false, time*.94);
+      pose(.154+.064*spread,-.03,-.13,1.04-.2*spread,.36,.25,-.22,1.7);
+      stick(state, f*f, true, time*.94);
     } else {
-      pose(-0.423, 0.05, -0.28, 1.02, -0.28, 0.26, 0.24);
-      bottle(state, f);
-      pose(0.404, 0.08, -0.28, 1.02, 0.35, 0.18, -0.29, 1.5);
-      stick(state, f, true);
-      pose(0.004, -0.15, 0.33, 0.93, -0.16, 0.45, -0.08, 3);
-      twin(state, f);
+      const spread = kinetic ? f : 0;
+      pose(-.423-.047*spread,.05,-.28,1.02-.21*spread,-.28,.26,.24+.46*spread);
+      if (kinetic) resonator(state,f,time);
+      else bottle(state,f);
+      pose(.404+.058*spread,.08,-.28,1.02-.28*spread,.35,.18,-.29-.27*spread,1.5);
+      stick(state,f,true,time*.94);
+      pose(.004,-.15+.05*spread,.33,.93-.22*spread,-.16,.45,-.08,3.);
+      twin(state, f, time*.94);
     }
+    }
+    gl.activeTexture(gl.TEXTURE5);
+    if (!shadows) {
+      shadows = target(shadowSize, shadowSize);
+      const depthMap = gl.createRenderbuffer();
+      gl.bindRenderbuffer(gl.RENDERBUFFER, depthMap);
+      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, shadowSize, shadowSize);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shadows.f);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthMap);
+      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
+        throw Error("Недоступен буфер теней упаковки.");
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, shadows.f);
+    gl.viewport(0, 0, shadowSize, shadowSize);
+    gl.clearColor(1,1,1,1);
+    gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.uniform1i(uniforms.shadowMap, 4);
+    gl.uniform1f(uniforms.shadowPass, 1);
+    renderParts();
+
+    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer.f);
+    gl.viewport(0, 0, side, side);
+    gl.activeTexture(gl.TEXTURE5);
+    gl.bindTexture(gl.TEXTURE_2D, shadows.t);
+    gl.activeTexture(gl.TEXTURE4);
+    gl.clearColor(0,0,0,0);
+    gl.uniform1i(uniforms.shadowMap, 5);
+    gl.uniform1f(uniforms.shadowPass, 0);
+    renderParts();
     for (const a of attrs) gl.disableVertexAttribArray(a);
     gl.disable(gl.DEPTH_TEST);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

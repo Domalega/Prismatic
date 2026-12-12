@@ -56,8 +56,12 @@ function createRenderer(canvas, brush) {
       "Warp",
       "Ship",
       "Orbit",
+      "Motion",
+      "Plastic",
+      "Metal",
       "Pack",
       "Crop",
+      "Clock",
       "Bright",
       "Seed",
       "Bg",
@@ -158,6 +162,7 @@ function createRenderer(canvas, brush) {
     draw(w, h, t, state) {
       if (canvas.width !== w) canvas.width = w;
       if (canvas.height !== h) canvas.height = h;
+      if (state.layout === 24) state = {...state, layout: sceneId(state)};
       const flight = isShipLayout(state.layout);
       const pack = isPackage(state.layout);
       let crop;
@@ -195,6 +200,14 @@ function createRenderer(canvas, brush) {
       const variant = studio ? objects : pack ? packages : null;
       const loc = variant?.loc ?? standard;
       use(variant?.p ?? pr);
+      if (studio) {
+        gl.uniform2f(loc.Plastic, state.gloss / 100, state.relief / 100);
+        gl.uniform1f(loc.Metal, state.metal / 100);
+      }
+      if (studio || pack) {
+        const phase = Math.acos(1 - state.opening / 50) + t * .94;
+        gl.uniform2f(loc.Motion, state.kinetic ? .5 - .5 * Math.cos(phase) : 0, phase);
+      }
       if (studio)
         gl.uniform3f(
           loc.Orbit,
@@ -205,6 +218,10 @@ function createRenderer(canvas, brush) {
       if (pack) {
         gl.uniform1i(loc.Pack, 2);
         gl.uniform1f(loc.Crop, crop);
+        if (state.layout === 29) {
+          const now = new Date();
+          gl.uniform2f(loc.Clock, (now.getHours() % 12 + now.getMinutes() / 60) / 12, now.getMinutes() / 60);
+        }
       }
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, warpTex);
