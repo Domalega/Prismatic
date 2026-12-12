@@ -1,6 +1,6 @@
 {
-  "title": "Prismatic",
-  "description": "Процедурный генератор абстрактных обоев.",
+  "title": "Prismatic // Marathon",
+  "description": "Предметные обои в эстетике Marathon: объёмные упаковки и артефакты, кинетическая анимация, вращение объектов, гибкие пресеты и интерактивные виджеты.",
   "type": "web",
   "file": "index.html",
   "preview": "preview.jpg",
@@ -501,5 +501,11 @@
         "order": 43
       }
     }
-  }
+  },
+  "tags": [
+    "Sci-Fi",
+    "Abstract",
+    "Game",
+    "Customizable"
+  ]
 }
