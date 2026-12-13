@@ -521,8 +521,10 @@ function wallpaperConfig(settings, deformation = "", layers = "") {
     value: deformation,
   });
   return {
-    title: "Prismatic",
-    description: "Процедурный генератор абстрактных обоев.",
+    // Keep these listing fields in sync with Prismatic/project.json for offline export.
+    title: "Prismatic // Marathon",
+    description: "Предметные обои в эстетике Marathon: объёмные упаковки и артефакты, кинетическая анимация, вращение объектов, гибкие пресеты и интерактивные виджеты.",
+    tags: ["Sci-Fi", "Abstract", "Game", "Customizable"],
     type: "web",
     file: "index.html",
     preview: "preview.jpg",
