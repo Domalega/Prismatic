@@ -685,27 +685,80 @@ input[type="range"]::-moz-range-thumb {
   justify-content: space-between;
 }
 
-#styles {
+#libraryTools {
   position: sticky;
-  top: 0;
+  top: -15px;
   z-index: 1;
   background: var(--panel);
-  padding: 7px 0;
-  display: flex;
-  gap: 5px;
-  flex-wrap: wrap;
-  margin-bottom: 12px;
+  padding: 9px 0;
+  display: grid;
+  gap: 7px;
 }
-#styles button {
-  padding: 5px 9px;
-  border-radius: 20px;
+#libraryTools input, #wallName {
+  min-width: 0;
+  width: 100%;
+  background: var(--field);
+  color: var(--text);
+  padding: 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: 7px;
   font-size: 12px;
-  min-height: 28px;
 }
-#styles button[aria-pressed="true"],
+#styles { width: 43%; flex: none; }
+.brand div { min-width: 0; }
+#compositionName { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#exportTab { padding: 6px 9px; color: var(--accent); min-height: 33px; }
+#exportTab[aria-pressed=true],
+#partModes button[aria-pressed=true],
+#fly[aria-pressed=true],
 #spinShip[aria-pressed="true"] {
   color: #17131e;
   background: var(--accent);
+}
+.saved-tile { position: relative; min-width: 0; }
+.saved-tile .preset-card { width: 100%; }
+.saved-tile > .button { position: absolute; top: 5px; right: 5px; min-height: 23px; padding: 0 7px; }
+#savedScenes:not(:has(.saved-tile:not([hidden]))) { display:none; }
+#savedScenes { margin-bottom: 12px; }
+.fold { border-top: 1px solid var(--border-strong); margin: 12px 0; }
+.fold summary { padding: 12px 0 6px; font-size: 13px; font-weight: 600; }
+.scene-export { padding-bottom: 14px; margin-bottom: 14px; border-bottom: 1px solid var(--border-strong); }
+.scene-export .field, .scene-export .hint { margin-top: 9px; }
+.part-heading { display: flex; align-items: center; gap: 6px; margin: 0 0 9px; }
+.part-heading h3 { margin-right: auto; }
+.part-heading .button { min-height: 28px; padding: 3px 8px; }
+#primitives { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 6px; margin-bottom: 14px; }
+#primitives button { flex-direction: column; font-size: 11px; gap: 4px; padding: 8px 0; }
+#primitives svg { width: 25px; height: 25px; fill: #b7adff16; stroke: var(--accent); stroke-width: 1.35; stroke-linejoin: round; }
+#partViews { margin: -6px 0 10px; }
+#workbench .layer-row button { min-height: 30px; padding: 5px 7px; }
+#workbench #mirrorPart { flex: 0; font-size: 15px; }
+#partMat { flex: 1.8; }
+#partList { max-height: 128px; overflow-y: auto; }
+#partList div { display: flex; gap: 4px; margin-bottom: 3px; }
+#partList button { border: 0; border-radius: 6px; background: var(--field); text-align: left; padding: 7px; font-size: 11px; color: var(--muted); }
+#partList button:first-child { flex: 1; color: var(--text); min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#modelActions select { flex: 1; min-width: 0; }
+#fileHint { margin: 4px 0 14px; }
+#partList button[aria-pressed=true] { background: #373150; color: #e4dfff; }
+#partList button:hover { color: var(--accent); }
+#partHint, #partModes { margin-block: 9px; }
+#partMat { min-width: 0; }
+#partMotion { margin-top: 12px; }
+#partMotion .layer-row, #partMotion h3 { margin: 12px 0; }
+#pathType { min-width: 0; flex: 1.4; }
+#pathHint { margin-bottom: 10px; }
+@media (max-height: 860px) {
+  #primitives { margin-bottom: 10px; gap: 4px; }
+  #primitives button { flex-direction: row; font-size: 11px; min-height: 32px; padding: 5px 2px; }
+  #primitives svg { width: 18px; height: 18px; }
+  #partList { max-height: 94px; }
+  #partControls { gap: 4px; }
+  #partHint { margin-block: 6px; }
+}
+@media (max-width: 350px) {
+  .brand img { display: none; }
+  #libraryTools .button, #partModes .button { font-size: 11px; padding-inline: 5px; }
 }
 #orbitLink {
   margin: 0 0 12px;
@@ -734,6 +787,23 @@ input[type="range"]::-moz-range-thumb {
 }
 #shipHint .hint {
   margin-block: 10px;
+}
+#fleetOptions {
+  margin-block: 12px;
+  padding: 10px;
+  background: #20212b;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+}
+#fleetOptions .field {
+  color: var(--accent);
+}
+#gearOptions {
+  margin-top: 9px;
+}
+#placementControls {
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border);
 }
 #art:active[style*="grab"] {
   cursor: grabbing !important;

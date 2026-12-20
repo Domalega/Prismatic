@@ -155,7 +155,7 @@ function createBrush(art, enabled, invalidate) {
   }
   function cursor(e) {
     const c = $("brushCursor");
-    if (!$("brushEnabled").checked || !enabled || orbitEnabled()) {
+    if (!$("brushEnabled").checked || !enabled || orbitEnabled() || !$("partsPanel").hidden) {
       c.style.display = "none";
       return;
     }
@@ -182,7 +182,7 @@ function createBrush(art, enabled, invalidate) {
     $("clearBrush").onclick = clearWarp;
     art.addEventListener("pointerdown", (e) => {
       if (
-        orbitEnabled() ||
+        orbitEnabled() || !$("partsPanel").hidden ||
         !$("brushEnabled").checked ||
         ![0, 2].includes(e.button) ||
         activeBrush
@@ -235,7 +235,7 @@ function createBrush(art, enabled, invalidate) {
     });
     window.addEventListener("keydown", (e) => {
       if (
-        $("layersPanel").hidden &&
+        $("layersPanel").hidden && $("partsPanel").hidden &&
         (e.ctrlKey || e.metaKey) &&
         e.key.toLowerCase() === "z" &&
         !["INPUT", "TEXTAREA"].includes(document.activeElement?.tagName)
@@ -248,9 +248,27 @@ function createBrush(art, enabled, invalidate) {
   if (enabled) setupBrush();
   return {
     size: WARP_SIZE,
+    // Match the bilinear warp lookup in canvasCoordinates for 3D picking.
+    warpPoint(x,y) {
+      const coord=v=>Math.min(WARP_SIZE-1,Math.max(0,v*WARP_SIZE-.5));
+      const u=coord(x), v=coord(y), i=Math.floor(u), j=Math.floor(v);
+      const offset=axis=>{
+        const row=r=>{
+          const sample=c=>warp[2*(r*WARP_SIZE+c)+axis];
+          return sample(i)*(1-u+i)+sample(Math.ceil(u))*(u-i);
+        };
+        return row(j)*(1-v+j)+row(Math.ceil(v))*(v-j);
+      };
+      return [x+offset(0),y+offset(1)];
+    },
     encode: encodeWarp,
     serialize: serializeWarp,
     load: loadWarp,
+    restore(value) {
+      rememberWarp();
+      loadWarp(value);
+      saveWarp();
+    },
     clear: clearWarp,
     get revision() {
       return warpRevision;

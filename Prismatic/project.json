@@ -1,6 +1,6 @@
 {
   "title": "Prismatic // Marathon",
-  "description": "Предметные обои в эстетике Marathon: объёмные упаковки и артефакты, кинетическая анимация, вращение объектов, гибкие пресеты и интерактивные виджеты.",
+  "description": "Marathon-inspired object wallpapers with dimensional packaging and artifacts, kinetic animations, rotatable objects, customizable presets, and interactive widgets.",
   "type": "web",
   "file": "index.html",
   "preview": "preview.jpg",
@@ -9,7 +9,7 @@
       "layout": {
         "text": "Композиция",
         "type": "combo",
-        "value": "0",
+        "value": "16",
         "options": [
           {
             "label": "Обёртка",
@@ -130,41 +130,163 @@
         ],
         "order": 0
       },
+      "model": {
+        "text": "3D-модель на фоне",
+        "type": "combo",
+        "value": "0",
+        "options": [
+          {
+            "label": "По композиции",
+            "value": "0"
+          },
+          {
+            "label": "Без модели",
+            "value": "1"
+          },
+          {
+            "label": "UESC Marathon",
+            "value": "2"
+          },
+          {
+            "label": "Меридиан",
+            "value": "3"
+          },
+          {
+            "label": "Сапсан",
+            "value": "4"
+          },
+          {
+            "label": "Спираль",
+            "value": "5"
+          },
+          {
+            "label": "Только мои детали",
+            "value": "6"
+          }
+        ],
+        "condition": "layout.value <= 20",
+        "order": 1
+      },
+      "equipment": {
+        "text": "Оборудование",
+        "type": "combo",
+        "value": "0",
+        "options": [
+          {
+            "label": "Без оборудования",
+            "value": "0"
+          },
+          {
+            "label": "Солнечные батареи",
+            "value": "1"
+          },
+          {
+            "label": "Радиомачты",
+            "value": "2"
+          },
+          {
+            "label": "Стыковочный узел",
+            "value": "3"
+          }
+        ],
+        "condition": "layout.value <= 20 && (model.value >= 2 || (model.value == 0 && (layout.value == 16 || layout.value == 17 || layout.value == 20))) && model.value != 6",
+        "order": 2
+      },
+      "modelScale": {
+        "text": "Размер модели, %",
+        "type": "slider",
+        "value": 115,
+        "min": 20,
+        "max": 200,
+        "precision": 0,
+        "condition": "layout.value <= 20 && (model.value >= 2 || (model.value == 0 && (layout.value == 16 || layout.value == 17 || layout.value == 20)))",
+        "order": 3
+      },
+      "modelX": {
+        "text": "Модель по X",
+        "type": "slider",
+        "value": 0,
+        "min": -100,
+        "max": 100,
+        "precision": 0,
+        "condition": "layout.value <= 20 && (model.value >= 2 || (model.value == 0 && (layout.value == 16 || layout.value == 17 || layout.value == 20)))",
+        "order": 4
+      },
+      "modelY": {
+        "text": "Модель по Y",
+        "type": "slider",
+        "value": 11,
+        "min": -100,
+        "max": 100,
+        "precision": 0,
+        "condition": "layout.value <= 20 && (model.value >= 2 || (model.value == 0 && (layout.value == 16 || layout.value == 17 || layout.value == 20)))",
+        "order": 5
+      },
+      "modules": {
+        "text": "Число секций",
+        "type": "slider",
+        "value": 8,
+        "min": 3,
+        "max": 12,
+        "precision": 0,
+        "condition": "layout.value <= 20 && model.value >= 3 && model.value <= 5",
+        "order": 6
+      },
+      "spread": {
+        "text": "Размах",
+        "type": "slider",
+        "value": 50,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "condition": "layout.value <= 20 && model.value >= 3 && model.value <= 5",
+        "order": 7
+      },
+      "lamps": {
+        "text": "Бортовые огни",
+        "type": "slider",
+        "value": 65,
+        "min": 0,
+        "max": 100,
+        "precision": 0,
+        "condition": "layout.value <= 20 && (model.value >= 2 || (model.value == 0 && (layout.value == 16 || layout.value == 17 || layout.value == 20)))",
+        "order": 8
+      },
       "bg": {
         "text": "Фон",
         "type": "color",
-        "value": "0.03137 0.03137 0.04314",
-        "order": 1
+        "value": "0.60000 0.59608 0.59216",
+        "order": 9
       },
       "c1": {
         "text": "Акцент 1",
         "type": "color",
-        "value": "0.94118 0.14118 0.27059",
-        "order": 2
+        "value": "0.09412 0.05490 0.06667",
+        "order": 10
       },
       "c2": {
         "text": "Акцент 2",
         "type": "color",
-        "value": "0.00000 0.92941 0.27843",
-        "order": 3
+        "value": "0.26667 0.20000 0.20784",
+        "order": 11
       },
       "c3": {
         "text": "Акцент 3",
         "type": "color",
-        "value": "0.00000 0.33725 0.93725",
-        "order": 4
+        "value": "0.47059 0.45098 0.45098",
+        "order": 12
       },
       "c4": {
         "text": "Акцент 4",
         "type": "color",
-        "value": "0.18824 0.89412 1.00000",
-        "order": 5
+        "value": "1.00000 0.28235 0.10196",
+        "order": 13
       },
       "c5": {
         "text": "Акцент 5",
         "type": "color",
-        "value": "0.67843 0.60784 1.00000",
-        "order": 6
+        "value": "1.00000 0.97255 0.92941",
+        "order": 14
       },
       "x": {
         "text": "Смещение по X",
@@ -173,7 +295,7 @@
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 7
+        "order": 15
       },
       "y": {
         "text": "Смещение по Y",
@@ -182,7 +304,7 @@
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 8
+        "order": 16
       },
       "angle": {
         "text": "Наклон",
@@ -191,16 +313,16 @@
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 9
+        "order": 17
       },
       "curve": {
         "text": "Изгиб",
         "type": "slider",
-        "value": 58,
+        "value": 55,
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 10
+        "order": 18
       },
       "width": {
         "text": "Ширина",
@@ -209,7 +331,7 @@
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 11
+        "order": 19
       },
       "zoom": {
         "text": "Масштаб",
@@ -218,16 +340,16 @@
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 12
+        "order": 20
       },
       "seed": {
         "text": "Вариация узора",
         "type": "slider",
-        "value": 28,
+        "value": 48,
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 13
+        "order": 21
       },
       "density": {
         "text": "Плотность точек",
@@ -236,16 +358,16 @@
         "min": -100,
         "max": 100,
         "precision": 0,
-        "order": 14
+        "order": 22
       },
       "grain": {
         "text": "Зернистость",
         "type": "slider",
-        "value": 27,
+        "value": 19,
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 15
+        "order": 23
       },
       "brightness": {
         "text": "Яркость",
@@ -254,7 +376,7 @@
         "min": 0,
         "max": 120,
         "precision": 0,
-        "order": 16
+        "order": 24
       },
       "blur": {
         "text": "Размытие",
@@ -263,7 +385,7 @@
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 17
+        "order": 25
       },
       "speed": {
         "text": "Скорость",
@@ -272,7 +394,7 @@
         "min": 1,
         "max": 100,
         "precision": 0,
-        "order": 18
+        "order": 26
       },
       "fps": {
         "text": "Кадров в секунду",
@@ -281,7 +403,7 @@
         "min": 15,
         "max": 60,
         "precision": 0,
-        "order": 19
+        "order": 27
       },
       "randomInterval": {
         "text": "Интервал, сек.",
@@ -290,66 +412,66 @@
         "min": 10,
         "max": 180,
         "precision": 0,
-        "order": 20
+        "order": 28
       },
       "animate": {
         "text": "Анимация",
         "type": "bool",
         "value": false,
-        "order": 21
+        "order": 29
       },
       "autoRandom": {
         "text": "Автосмена композиции",
         "type": "bool",
         "value": false,
-        "order": 22
+        "order": 30
       },
       "monochrome": {
         "text": "Чёрно-белый фильтр",
         "type": "bool",
         "value": false,
-        "order": 23
+        "order": 31
       },
       "prismaticwarp": {
         "text": "Деформация кистью",
         "type": "textinput",
         "condition": "false",
         "value": "",
-        "order": 24
+        "order": 32
       },
       "prismaticlayers": {
         "text": "Графические слои",
         "type": "textinput",
         "condition": "false",
         "value": "",
-        "order": 25
+        "order": 33
       },
       "yaw": {
         "text": "Разворот",
         "type": "slider",
-        "value": -31,
+        "value": -26,
         "min": -180,
         "max": 180,
         "precision": 0,
-        "order": 26
+        "order": 34
       },
       "pitch": {
         "text": "Высота камеры",
         "type": "slider",
-        "value": -14,
+        "value": -11,
         "min": -180,
         "max": 180,
         "precision": 0,
-        "order": 27
+        "order": 35
       },
       "roll": {
         "text": "Крен",
         "type": "slider",
-        "value": 0,
+        "value": -3,
         "min": -180,
         "max": 180,
         "precision": 0,
-        "order": 28
+        "order": 36
       },
       "spin": {
         "text": "Автовращение, °/с",
@@ -358,16 +480,17 @@
         "min": -30,
         "max": 30,
         "precision": 0,
-        "order": 29
+        "order": 37
       },
       "detail": {
         "text": "Детализация корабля",
         "type": "slider",
-        "value": 85,
+        "value": 82,
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 30
+        "order": 38,
+        "condition": "layout.value <= 20 && (model.value >= 2 || (model.value == 0 && (layout.value == 16 || layout.value == 17 || layout.value == 20)))"
       },
       "opening": {
         "text": "Раскрытие",
@@ -376,7 +499,7 @@
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 31
+        "order": 39
       },
       "capsuleMode": {
         "text": "Режим капсулы",
@@ -396,7 +519,7 @@
             "value": "2"
           }
         ],
-        "order": 32
+        "order": 40
       },
       "liveclock": {
         "type": "combo",
@@ -420,19 +543,19 @@
             "value": "3"
           }
         ],
-        "order": 33
+        "order": 41
       },
       "livedate": {
         "type": "bool",
         "text": "Показывать дату",
         "value": false,
-        "order": 34
+        "order": 42
       },
       "liveaudio": {
         "type": "bool",
         "text": "Спектр музыки",
         "value": false,
-        "order": 35
+        "order": 43
       },
       "livex": {
         "type": "slider",
@@ -441,7 +564,7 @@
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 36
+        "order": 44
       },
       "livey": {
         "type": "slider",
@@ -450,7 +573,7 @@
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 37
+        "order": 45
       },
       "livesize": {
         "type": "slider",
@@ -459,19 +582,19 @@
         "min": 25,
         "max": 200,
         "precision": 0,
-        "order": 38
+        "order": 46
       },
       "livecolor": {
         "type": "color",
         "text": "Цвет виджетов",
         "value": "1 1 1",
-        "order": 39
+        "order": 47
       },
       "kinetic": {
         "text": "Кинетика предметов",
         "type": "bool",
         "value": false,
-        "order": 40
+        "order": 48
       },
       "gloss": {
         "text": "Глянец пластика",
@@ -480,7 +603,7 @@
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 41
+        "order": 49
       },
       "relief": {
         "text": "Фактура пластика",
@@ -489,7 +612,7 @@
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 42
+        "order": 50
       },
       "metal": {
         "text": "Металл деталей",
@@ -498,7 +621,14 @@
         "min": 0,
         "max": 100,
         "precision": 0,
-        "order": 43
+        "order": 51
+      },
+      "parts": {
+        "text": "Детали 3D",
+        "type": "textinput",
+        "condition": "false",
+        "value": "[]",
+        "order": 52
       }
     }
   },

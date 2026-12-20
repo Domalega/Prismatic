@@ -1,4 +1,8 @@
 const palettes = {
+  Ash: ["#999897", "#180e11", "#443335", "#787373", "#ff481a", "#fff8ed"],
+  Meridian: ["#eeac7a", "#16141e", "#68313c", "#ba6650", "#ff4921", "#fff6dc"],
+  Kestrel: ["#060e1c", "#0f172b", "#174784", "#569dcb", "#ff5b24", "#f7faff"],
+  Helix: ["#0b1021", "#080d19", "#273458", "#505ac3", "#9dff65", "#d4fff3"],
   Berry: ["#14141b", "#181420", "#ff1963", "#e6e2de", "#d6fe32", "#ffffff"],
   Cream: ["#e6e4de", "#191626", "#ef1153", "#faf9f2", "#ffdc2f", "#ffffff"],
   Mineral: ["#a6c4ee", "#151530", "#4931ea", "#f4f4e8", "#baff35", "#ffffff"],

@@ -268,9 +268,9 @@ function drawSymbol(c, kind) {
   return [100, height];
 }
 
-function createGraphics(canvas, wallpaper) {
+function createGraphics(canvas, wallpaper, fixedLayers) {
   const storage = "prismatic-graphics-v1";
-  const initial = () =>
+  const initial = () => fixedLayers ??
     [13, 14, 15, 16, 17, 18, 19, 21, 22, 23, ...vitaLayouts, ...labLayouts].flatMap(poster);
   let layers = initial(),
     selected = null,
@@ -285,8 +285,8 @@ function createGraphics(canvas, wallpaper) {
   const pen = makeLayer("stroke", "#ff4121", 1.5);
   const history = [],
     future = [];
-  const visible = l => !l.hidden && (l.scope == null || l.scope === sceneId(state))
-    && (l.only == null || l.only === sceneId(state));
+  const belongs = (l,id) => (l.scope == null || l.scope === id) && (l.only == null || l.only === id);
+  const visible = l => !l.hidden && belongs(l,sceneId(state));
   const hasLabels = () =>
     layers.some((l) => l.scope === sceneId(state) && !l.hidden);
   const serialize = () => JSON.stringify(layers);
@@ -939,6 +939,17 @@ function createGraphics(canvas, wallpaper) {
     tick,
     applyWidgets,
     serialize,
+    sceneLayers: () => layers.filter(visible),
+    serializeScene: () => JSON.stringify(layers.filter(l=>belongs(l,sceneId(state)))),
+    restore(saved,id) {
+      checkpoint();
+      const others=layers.filter(l=>!belongs(l,id));
+      load(saved);
+      layers=[...others,...layers.filter(l=>belongs(l,id))];
+      painting = false;
+      save();
+      refresh();
+    },
     load,
     composite,
     reset() {

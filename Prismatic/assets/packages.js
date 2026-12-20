@@ -255,7 +255,7 @@ function packSurface(stations) {
   return new Float32Array(vertices);
 }
 
-function createPackPass(gl, compile, target) {
+function createPackPass(gl, compile, target, modelTarget) {
   const vertexShader = compile(
     gl.VERTEX_SHADER,
     `
@@ -444,10 +444,9 @@ function createPackPass(gl, compile, target) {
   const attrs = ["pos", "normal", "tex"].map((k) =>
     gl.getAttribLocation(program, k),
   );
-  const depth = gl.createRenderbuffer();
   const surfaces = new Map(),
     labels = new Map();
-  let buffer, side, palette, shadows;
+  let palette, shadows;
   const shadowSize = Math.min(1536, gl.getParameter(gl.MAX_RENDERBUFFER_SIZE), gl.getParameter(gl.MAX_TEXTURE_SIZE));
   const anisotropy = gl.getExtension("EXT_texture_filter_anisotropic");
   const maxFilter = anisotropy ? Math.min(4, gl.getParameter(anisotropy.MAX_TEXTURE_MAX_ANISOTROPY_EXT)) : 1;
@@ -683,34 +682,13 @@ function createPackPass(gl, compile, target) {
     draw(rounded(0.095, 0.058, 0.004, 0.007, 0.002), s.c1, [0, -0.293-offset, 0]);
   }
   return (w, h, time, state) => {
-    const limit = Math.min(
-      gl.getParameter(gl.MAX_RENDERBUFFER_SIZE),
-      gl.getParameter(gl.MAX_TEXTURE_SIZE),
-    );
     // Leave room for fully extended lids at arbitrary orbit angles.
     const kinetic = state.kinetic && [25,26,28].includes(state.layout);
     const crop = kinetic ? (state.layout === 28 ? 1.01 : 1.35) : state.layout === 30 ? 1.48 : state.layout === 28 ? 1.1 : state.layout === 25 ? 1.54 : 1.72;
-    const next = Math.min(limit, 4096, Math.ceil(Math.min(w, h) * 1.78 * 3 / crop));
+    const pixels = Math.min(w, h) * 1.78 / crop;
     gl.activeTexture(gl.TEXTURE2);
-    if (side !== next) {
-      if (buffer) {
-        gl.deleteTexture(buffer.t);
-        gl.deleteFramebuffer(buffer.f);
-      }
-      side = next;
-      buffer = target(side, side);
-      gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
-      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, side, side);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, buffer.f);
-      gl.framebufferRenderbuffer(
-        gl.FRAMEBUFFER,
-        gl.DEPTH_ATTACHMENT,
-        gl.RENDERBUFFER,
-        depth,
-      );
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
-        throw Error("Недоступен буфер моделей упаковки.");
-    }
+    const buffer = modelTarget(pixels * 2, Math.ceil(pixels * 3));
+    const side = buffer.side;
     gl.bindFramebuffer(gl.FRAMEBUFFER, buffer.f);
     gl.viewport(0, 0, side, side);
     gl.enable(gl.DEPTH_TEST);
@@ -815,9 +793,7 @@ function createPackPass(gl, compile, target) {
     renderParts();
     for (const a of attrs) gl.disableVertexAttribArray(a);
     gl.disable(gl.DEPTH_TEST);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.activeTexture(gl.TEXTURE2);
-    gl.bindTexture(gl.TEXTURE_2D, buffer.t);
+    buffer.resolve(false);
     return crop;
   };
 }

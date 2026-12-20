@@ -301,14 +301,62 @@ function marathonMesh() {
   return new Float32Array(mesh);
 }
 
-function createShipPass(gl, compile, makeTarget) {
+// Shared projection for rendering and picking individual parts in the studio.
+function flightView(w, h, time, state) {
+  const custom = flightModel(state) > 2;
+  const aspect = w / h;
+  const k = Math.min(1, Math.max(0, (aspect-1)/.7));
+  const wide = k*k*(3-2*k);
+  const span = (custom && state.layout === 20 ? Math.min(1.28, Math.max(1, aspect)) : state.layout === 20
+    ? Math.min(aspect*1.142,2.69)/Math.min(aspect,1)
+    : (state.layout === 16 ? .88 : 1.124)*(.88+.41*wide)) *
+    (isShipLayout(state.layout) ? .65+.0067*state.width : 1)*state.modelScale/100;
+  const yaw = (state.yaw * Math.PI) / 180 + 0.112 * Math.sin(time * 0.23);
+  const pitch = (state.pitch * Math.PI) / 180 + 0.06 * Math.sin(time * 0.3);
+  const roll =
+    (state.roll * Math.PI) / 180 +
+    (state.layout === 17 ? 0.17 : 0.023) +
+    0.032 * Math.sin(time * 0.42);
+
+  // Keep the extremities inside the frame during large rolls. Zoom remains manual.
+  const vertical = Math.abs(
+    Math.sin(roll) * Math.cos(yaw) -
+      Math.cos(roll) * Math.sin(pitch) * Math.sin(yaw),
+  );
+  const extent = Math.max(5.3 * vertical + 0.44, 2.3 * vertical + 2.12);
+  const referenceSpan =
+    state.layout === 20
+      ? Math.min(aspect * 1.142, 2.69)
+      : state.layout === 17
+        ? 1.45
+        : 1.13;
+  const framing = custom ? 1 : Math.min(1, (state.layout === 20 ? 5.55 : 5.25) / (referenceSpan * extent));
+  // Expand the offscreen target's view volume without moving the on-screen model.
+  let margin = 1;
+  for (const p of state.parts ?? []) {
+    if (!p.hidden) margin = Math.max(margin, ((p.travelRadius??Math.hypot(p.x,p.y,p.z))+.5*Math.hypot(p.w,p.h,p.d))/58);
+  }
+  return {span, wide, yaw, pitch, roll, framing, margin};
+}
+
+function createShipPass(gl, compile, makeTarget, modelTarget) {
   const vs = compile(
     gl.VERTEX_SHADER,
     `
     attribute vec3 position,normal;
+    attribute vec2 modelUV;
+    attribute vec3 modelColor;
+    uniform bool imported;
+    uniform mat4 modelMatrix;
+    varying vec2 uv;
+    varying vec3 tint;
     attribute float material;
     uniform vec3 orientation;
-    uniform float framing;
+    uniform float framing, margin;
+    uniform bool customHull;
+    uniform vec2 assembly;
+    uniform float selection;
+    varying float highlight;
     uniform bool shadowPass;
     varying vec3 shadowPosition;
     varying vec3 local,n;
@@ -321,13 +369,34 @@ function createShipPass(gl, compile, makeTarget) {
       return p;
     }
     void main(){
-      vec3 p=rotate(position);
-      n=rotate(normal);local=position;m=material;
+      vec3 point=position, axis=normal;
+      if(imported){
+        point=(modelMatrix*vec4(position,1.)).xyz;
+        axis=mat3(modelMatrix)*normal;
+      }
+      uv=modelUV;
+      tint=modelColor;
+      m=material;
+      highlight=0.;
+      if(material>=16.){
+        float id=floor(material/8.)-2.;
+        highlight=abs(id-selection)<.5 ? 1. : 0.;
+        m=mod(material,8.);
+      }else if(material>=8.){
+        point.yz=turn(assembly.x)*point.yz;
+        axis.yz=turn(assembly.x)*axis.yz;
+        point.x+=assembly.y;
+        m-=8.;
+      }
+      vec3 p=rotate(point);
+      n=rotate(axis);local=imported?point:position;
       vec3 light=normalize(vec3(.58,.68,.77));
       vec3 right=normalize(cross(vec3(0.,1.,0.),light));
       vec3 up=cross(light,right);
-      shadowPosition=vec3(dot(position,right)/5.,dot(position,up)/3.7,-dot(position,light)/6.);
-      gl_Position=shadowPass?vec4(shadowPosition,1.):vec4(p.xy*framing/6.,-p.z/9.,1.);
+      shadowPosition=vec3(dot(point,right)/5.,dot(point,up)/3.7,-dot(point,light)/6.);
+      if(customHull) shadowPosition.xy*=vec2(5.,3.7)/6.;
+      shadowPosition/=margin;
+      gl_Position=shadowPass?vec4(shadowPosition,1.):vec4(p.xy*framing/6.,-p.z/(9.*margin),1.);
     }`,
   );
   const fs = compile(
@@ -338,9 +407,16 @@ function createShipPass(gl, compile, makeTarget) {
     varying float m;
     uniform vec3 accent;
     uniform float detail;
+    uniform bool customHull;
+    uniform vec2 lighting;
+    varying float highlight;
     uniform vec3 sky;
     uniform bool shadowPass;
     uniform sampler2D shadows;
+    uniform bool imported,textured;
+    uniform sampler2D albedo;
+    varying vec2 uv;
+    varying vec3 tint;
     uniform float texel;
     varying vec3 shadowPosition;
     float visibility(){
@@ -368,6 +444,11 @@ function createShipPass(gl, compile, makeTarget) {
       return noise(p)*.49+noise(p*2.15)*.27+noise(p*4.44)*.14+noise(p*11.)*.07+noise(p*27.)*.03;
     }
     void main(){
+      vec4 texelColor=vec4(1.);
+      if(imported && textured) {
+        texelColor=texture2D(albedo,uv);
+        if(texelColor.a<.5)discard;
+      }
       if(shadowPass){
         float depth=gl_FragCoord.z*255.;
         gl_FragColor=vec4(floor(depth)/255.,fract(depth),0.,1.);
@@ -380,7 +461,27 @@ function createShipPass(gl, compile, makeTarget) {
       float light=max(0.,dot(N,L))*direct;
       float fres=pow(max(0.,1.-abs(N.z)),4.);
       vec3 c;
-      if(m>5.5){
+      if(imported && m>5.5){
+        vec3 base=pow(max(tint,vec3(0.)),vec3(1./2.2))*texelColor.rgb;
+        float spec=pow(max(0.,dot(N,normalize(L+vec3(0.,0.,1.)))),28.);
+        c=base*(.4+.12*N.y+.72*light)*(.65+.35*direct)+vec3(.11,.14,.18)*fres+.22*spec*direct;
+      }else if(customHull || imported){
+        vec3 base=m<.5?vec3(.063,.075,.103):m<1.5?vec3(.265,.29,.34):
+          m<2.5?vec3(.94,.91,.84):m<3.5?accent:vec3(.57,.65,.71);
+        vec3 panel=local*vec3(3.,4.,4.);
+        float tone=hash(floor(panel));
+        float wear=noise(local*39.);
+        vec3 seams=smoothstep(vec3(.94),vec3(.99),fract(panel));
+        float occlusion=.55+.45*direct;
+        float spec=pow(max(0.,dot(N,normalize(L+vec3(0.,0.,1.)))),32.);
+        c=base*(.29+.84*light+.12*N.y)*occlusion+vec3(.028,.036,.055);
+        c*=1.+detail*(.19*(tone-.5)+.095*(wear-.5)-.10*max(seams.x,max(seams.y,seams.z)));
+        c+=vec3(.49,.69,.92)*(fres*.28+.44*spec*direct);
+        if(m>4.5){
+          float pulse=.82+.18*cos(local.x*2.7+atan(local.z,local.y)*3.-lighting.y*1.6);
+          c=mix(vec3(.09,.1,.13),mix(accent,vec3(1.),.52)*1.8,pulse*lighting.x);
+        }
+      }else if(m>5.5){
         float f=strata(pos*3.1);
         float g=strata(pos*18.);
         float rough=noise(pos*157.);
@@ -418,11 +519,12 @@ function createShipPass(gl, compile, makeTarget) {
           c=mix(c,vec3(.69,.78,.85),stripe*.66*detail*smoothstep(.18,.22,fract(local.x*1.6)));
         }
         c+=.11*pow(max(0.,dot(N,normalize(L+vec3(0.,0.,1.)))),28.)*ao;
-        if(m>4.5)c=vec3(.87,.91,1.)*ao*(.42+.58*detail);
+        if(m>4.5)c=vec3(.87,.91,1.)*ao*(.42+.58*detail)*lighting.x/.65;
       }
       // Sky bounce and atmospheric contrast loss link the model to its environment.
       c+=sky*(.035+.16*fres+.06*max(0.,N.y))*(1.-detail*.78);
       c=mix(c,sky,.18*(1.-detail));
+      c=mix(c,vec3(.69,.61,1.),highlight*(.18+.65*fres));
       gl_FragColor=vec4(c,1.);
     }`,
   );
@@ -434,17 +536,15 @@ function createShipPass(gl, compile, makeTarget) {
     throw Error(gl.getProgramInfoLog(program));
   gl.deleteShader(vs);
   gl.deleteShader(fs);
-  const buffer = gl.createBuffer(),
-    data = marathonMesh();
-  gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  const buffer = gl.createBuffer();
+  let geometryKey, shadowKey, vertices, cachedHull, cachedKey;
   const attributes = ["position", "normal", "material"].map((name) =>
     gl.getAttribLocation(program, name),
   );
+  let drawModels;
   const uniform = (name) => gl.getUniformLocation(program, name);
   const orientation = uniform("orientation"),
     accent = uniform("accent");
-  const depth = gl.createRenderbuffer();
   const limit = Math.min(
     4096,
     gl.getParameter(gl.MAX_TEXTURE_SIZE),
@@ -453,54 +553,69 @@ function createShipPass(gl, compile, makeTarget) {
   const shadowPass = uniform("shadowPass");
   const shadowSize = Math.min(2048, limit);
   const shadowDepth = gl.createRenderbuffer();
-  let shadow;
-  let size = 0,
-    target;
+  let shadow, shadowTime;
   return (w, h, time, state) => {
-    const side = Math.min(
-      limit,
-      Math.min(w, h) > 1550 && state.layout === 20 ? 4096 : 2048,
-    );
+    const model = flightModel(state);
+    const custom = model > 2;
+    const hullKey = [model,state.equipment,custom && state.modules,custom && state.spread].join("/");
+    // Imported poses change the shadows, but only procedural parts require
+    // rebuilding the hull buffer. Keep empty slots for selection IDs.
+    const key = hullKey + JSON.stringify(state.parts.map(p=>p.asset?null:p));
+    const sceneKey = hullKey + JSON.stringify(state.parts);
+    const {span, yaw, pitch, roll, framing, margin} = flightView(w,h,time,state);
+    const pixels = span * margin*Math.min(w,h)*(.65+.007*state.zoom);
     gl.activeTexture(gl.TEXTURE2);
-    if (side !== size) {
-      if (target) {
-        gl.deleteTexture(target.t);
-        gl.deleteFramebuffer(target.f);
-      }
-      target = makeTarget(side, side);
-      gl.texParameteri(
-        gl.TEXTURE_2D,
-        gl.TEXTURE_MIN_FILTER,
-        gl.LINEAR_MIPMAP_LINEAR,
-      );
-      gl.bindRenderbuffer(gl.RENDERBUFFER, depth);
-      gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, side, side);
-      gl.bindFramebuffer(gl.FRAMEBUFFER, target.f);
-      gl.framebufferRenderbuffer(
-        gl.FRAMEBUFFER,
-        gl.DEPTH_ATTACHMENT,
-        gl.RENDERBUFFER,
-        depth,
-      );
-      if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE)
-        throw Error("Недоступен буфер глубины модели");
-      size = side;
-    }
+    const target = modelTarget(Math.max(1024, pixels*1.35), pixels > 1400 ? 4096 : 2048);
+    const size = target.side;
     gl.bindFramebuffer(gl.FRAMEBUFFER, target.f);
     gl.viewport(0, 0, size, size);
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     gl.useProgram(program);
+    gl.uniform1i(uniform("customHull"), custom);
+    gl.uniform1f(uniform("selection"), state.selectedPart ?? -1);
+    gl.uniform1f(uniform("margin"), margin);
+    gl.uniform2f(uniform("lighting"), state.lamps / 100, time);
+    gl.uniform2f(uniform("assembly"), model === 3 ? -.25*time : model === 5 ? .19*time : 0,
+      model === 4 ? .12*(1-Math.cos(1.7*time)) : 0);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
-    attributes.forEach((a, i) => {
-      gl.enableVertexAttribArray(a);
-      gl.vertexAttribPointer(a, i === 2 ? 1 : 3, gl.FLOAT, false, 28, i * 12);
-    });
+    if (geometryKey !== key) {
+      if (cachedKey !== hullKey) {
+        cachedHull = flightMesh({...state,parts:[]},true);
+        cachedKey = hullKey;
+      }
+      let data = cachedHull;
+      if (state.parts.some(p=>!p.asset)) {
+        const parts = flightMesh({...state,model:6,equipment:0},true);
+        data = new Float32Array(cachedHull.length+parts.length);
+        data.set(cachedHull);
+        data.set(parts,cachedHull.length);
+      }
+      vertices = data.length / 7;
+      gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      geometryKey = key;
+    }
+    if(!drawModels && state.parts.some(p=>p.asset))
+      drawModels=createModelDrawer(gl,program,attributes);
+    function drawScene() {
+      if(vertices) {
+        gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+        attributes.forEach((a,i)=>{
+          gl.enableVertexAttribArray(a);
+          gl.vertexAttribPointer(a,i===2?1:3,gl.FLOAT,false,28,i*12);
+        });
+        gl.drawArrays(gl.TRIANGLES,0,vertices);
+      } else {
+        gl.enableVertexAttribArray(attributes[0]);
+        gl.enableVertexAttribArray(attributes[1]);
+      }
+      drawModels?.(state.parts);
+    }
     gl.uniform1i(uniform("shadows"), 3);
     gl.uniform1f(uniform("texel"), 1 / shadowSize);
+    gl.activeTexture(gl.TEXTURE3);
     if (!shadow) {
-      gl.activeTexture(gl.TEXTURE3);
       shadow = makeTarget(shadowSize, shadowSize);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
@@ -519,41 +634,25 @@ function createShipPass(gl, compile, makeTarget) {
         gl.RENDERBUFFER,
         shadowDepth,
       );
+    }
+    if (shadowKey!==sceneKey || ((model>=3 && model<=5) && time !== shadowTime)) {
+      shadowKey=sceneKey;
+      shadowTime = time;
+      gl.bindTexture(gl.TEXTURE_2D, null);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, shadow.f);
       gl.viewport(0, 0, shadowSize, shadowSize);
       gl.clearColor(1, 1, 1, 1);
       gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
       gl.uniform1i(shadowPass, 1);
-      gl.drawArrays(gl.TRIANGLES, 0, data.length / 7);
+      drawScene();
       gl.bindFramebuffer(gl.FRAMEBUFFER, target.f);
       gl.viewport(0, 0, size, size);
-      gl.bindTexture(gl.TEXTURE_2D, shadow.t);
-      gl.activeTexture(gl.TEXTURE2);
       gl.uniform1i(shadowPass, 0);
     }
-    const yaw = (state.yaw * Math.PI) / 180 + 0.112 * Math.sin(time * 0.23);
-    const pitch = (state.pitch * Math.PI) / 180 + 0.06 * Math.sin(time * 0.3);
-    const roll =
-      (state.roll * Math.PI) / 180 +
-      (state.layout === 17 ? 0.17 : 0.023) +
-      0.032 * Math.sin(time * 0.42);
+    gl.activeTexture(gl.TEXTURE3);
+    gl.bindTexture(gl.TEXTURE_2D, shadow.t);
     gl.uniform3f(orientation, yaw, pitch, roll);
-    // Keep the extremities inside the frame during large rolls. Zoom remains manual.
-    const vertical = Math.abs(
-      Math.sin(roll) * Math.cos(yaw) -
-        Math.cos(roll) * Math.sin(pitch) * Math.sin(yaw),
-    );
-    const extent = Math.max(5.3 * vertical + 0.44, 2.3 * vertical + 2.12);
-    const aspect = w / h;
-    const span =
-      state.layout === 20
-        ? Math.min(aspect * 1.142, 2.69)
-        : state.layout === 17
-          ? 1.45
-          : 1.13;
-    gl.uniform1f(
-      uniform("framing"),
-      Math.min(1, (state.layout === 20 ? 5.55 : 5.25) / (span * extent)),
-    );
+    gl.uniform1f(uniform("framing"), framing / margin);
     gl.uniform3fv(accent, rgb(state.c4));
     gl.uniform1f(uniform("detail"), state.detail / 100);
     gl.uniform3fv(
@@ -561,11 +660,10 @@ function createShipPass(gl, compile, makeTarget) {
       rgb(state.layout === 17 ? state.c3 : state.bg),
     );
 
-    gl.drawArrays(gl.TRIANGLES, 0, data.length / 7);
+    drawScene();
     for (const a of attributes) gl.disableVertexAttribArray(a);
     gl.disable(gl.DEPTH_TEST);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    gl.bindTexture(gl.TEXTURE_2D, target.t);
-    gl.generateMipmap(gl.TEXTURE_2D);
+    target.resolve(true);
+    return [span*margin, span];
   };
 }

@@ -51,16 +51,32 @@ const motionNames = {
   28: ["Невесомость", "Упаковки разбираются на лету"],
 };
 
+let cameraPreset, workbench, sceneTitle = "";
 function syncStudio(settings) {
+  workbench.sync();
   $("layout").value = settings.layout;
-  $("saveShip").hidden = !isShipLayout(settings.layout);
-  $("shipHint").hidden = !canOrbit(settings.layout);
+  const ship = flightModel(settings);
+  const orbitable = canOrbit(settings);
+  $("model").value = settings.model;
+  $("equipment").value = settings.equipment;
+  $("gearOptions").hidden = !ship || ship===6;
+  $("fly").hidden = !ship;
+  $("fly").textContent = settings.animate ? "Пауза" : "Полёт";
+  $("fly").setAttribute("aria-pressed",settings.animate);
+  $("fleetOptions").hidden = settings.layout > 20;
+  $("hullControls").hidden = ship < 3 || ship===6;
+  $("hullActions").hidden = $("hullControls").hidden;
+  $("editParts").hidden = settings.layout>20;
+  $("cameraGroup").hidden = !orbitable;
+  $("placementControls").hidden = !ship;
+  $("fleetHint").hidden = !ship;
+  $("saveShip").hidden = !ship;
+  $("saveShip").textContent=settings.parts.some(p=>p.asset&&!p.hidden)?"Сохранить сборку GLB":"Сохранить модель GLB";
+  $("shipHint").hidden = !orbitable;
   art.style.cursor = orbitEnabled() ? "grab" : "";
-  $("orbitLink").hidden = !canOrbit(settings.layout);
-  $("orbitLink").textContent = canOrbit(settings.layout)
-    ? "Ракурс и вращение · " + layouts[settings.layout]
-    : "";
-  $("detail").parentNode.hidden = !isShipLayout(settings.layout);
+  $("orbitLink").textContent = ship ? "Настроить 3D · " + modelNames[ship]
+    : orbitable ? "Ракурс и вращение · " + layouts[settings.layout] : "+ Добавить 3D-модель";
+  $("detail").parentNode.hidden = !ship;
   const pack = isPackage(settings.layout);
   for (const id of ["gloss","relief","metal"]) $(id).parentNode.hidden = !pack && !isObject(settings.layout);
   const motion = motionNames[settings.layout];
@@ -90,7 +106,7 @@ function syncStudio(settings) {
   $("spinShip").setAttribute("aria-pressed", spinning);
   $("spinShip").textContent = spinning ? "Остановить" : "Вращать";
   for (const id of ["yaw", "pitch", "roll", "spin"])
-    $(id).parentNode.hidden = !canOrbit(settings.layout);
+    $(id).parentNode.hidden = !orbitable;
   for (const id of ["animate", "autoRandom", "monochrome"])
     $(id).checked = settings[id];
   for (const id of Object.keys(ranges)) syncSlider(id, settings[id]);
@@ -106,31 +122,45 @@ function syncStudio(settings) {
         (color, index) => settings[color] === palettes[key][index],
       ),
     ) ?? "";
-  const active = presets.find((preset) =>
+  const active = !settings.parts.length && presets.find((preset) =>
     Object.entries(preset.settings).every(
       ([key, value]) => settings[key] === value,
     ),
   );
+  if (active || cameraPreset?.layout !== settings.layout) cameraPreset = active?.settings;
   for (const card of $("presets").querySelectorAll(".preset-card"))
     card.setAttribute(
       "aria-pressed",
       String(card.dataset.preset === active?.id),
     );
-  $("compositionName").textContent = active?.name ?? layouts[settings.layout];
+  $("compositionName").textContent = sceneTitle || active?.name || (ship ? modelNames[ship] : layouts[settings.layout]);
 }
 
 function setupTabs() {
   const tabs = Array.from(document.querySelectorAll('[role="tab"]'));
+  let previous=tabs[0];
   function activate(selected) {
+    dirty=true;
+    const exporting=selected===$("exportTab");
+    if(!exporting) previous=selected;
+    $("exportTab").setAttribute("aria-pressed",exporting);
+    $("exportPanel").hidden=!exporting;
+    if(exporting) {
+      $("wallName").value=$("compositionName").textContent;
+      $("exportPanel").scrollTop=0;
+    }
     graphics.edit(selected.id === "layersTab");
     for (const tab of tabs) {
       const active = tab === selected;
-      tab.tabIndex = active ? 0 : -1;
+      tab.tabIndex = tab===previous ? 0 : -1;
       tab.setAttribute("aria-selected", String(active));
       $(tab.getAttribute("aria-controls")).hidden = !active;
     }
     art.style.cursor = orbitEnabled() ? "grab" : "";
   }
+  $("exportTab").onclick=()=>activate($("exportPanel").hidden ? $("exportTab") : previous);
+  $("editParts").onclick=()=>$("partsTab").click();
+  $("partBase").onclick=()=>$("orbitLink").click();
   for (const [index, tab] of tabs.entries()) {
     tab.addEventListener("click", () => activate(tab));
     tab.addEventListener("keydown", (event) => {
@@ -151,30 +181,153 @@ function setupTabs() {
 function setupPresets() {
   const list = $("presets");
   const categories = [
+    ["Космос", (p) => !!flightModel(p.settings)],
     ["Упаковка", (p) => isPackage(p.settings.layout)],
     ["Предметы", (p) => isObject(p.settings.layout)],
-    ["Космос", (p) => isShipLayout(p.settings.layout)],
-    ["Пейзажи", (p) => [13, 18, 19].includes(p.settings.layout)],
+    ["Пейзажи", (p) => !flightModel(p.settings) && [13, 18, 19].includes(p.settings.layout)],
     ["Графика", (p) => [14, 15].includes(p.settings.layout)],
     ["Абстракция", (p) => p.settings.layout <= 12],
   ];
-  for (const name of ["Все", "Marathon", ...categories.map(([name]) => name)]) {
-    const button = document.createElement("button");
-    button.className = "button";
-    button.textContent = name;
-    button.setAttribute("aria-pressed", name === "Все");
-    button.onclick = () => {
-      for (const b of $("styles").children)
-        b.setAttribute("aria-pressed", b === button);
-      for (const item of list.children)
-        item.hidden =
-          name === "Marathon"
-            ? item.dataset.style === "Абстракция"
-            : name !== "Все" && name !== item.dataset.style;
-      $("presetsPanel").scrollTop = 0;
-    };
-    $("styles").append(button);
+  const mine="Мои сцены", storeKey="prismatic-scenes-v1";
+  let saved=[];
+  try {
+    const parsed=JSON.parse(localStorage.getItem(storeKey));
+    if(Array.isArray(parsed)) saved=parsed.filter(s=>s?.settings && typeof s.name==="string");
+  } catch {}
+  for (const name of ["Все",mine,...categories.map(([name]) => name),"Marathon"])
+    $("styles").add(new Option(name,name));
+  const searchText = text => text.toLowerCase().replaceAll("ё","е");
+  function filterLibrary() {
+    const query=searchText($("findScene").value.trim()), category=$("styles").value;
+    let total=0;
+    for (const group of [$("savedScenes"),list]) {
+      const counts=new Map();
+      for (const item of group.querySelectorAll("[data-search]")) {
+        const style=item.dataset.style;
+        const include = category==="Все" || category===style ||
+          (category==="Marathon" && style!=="Абстракция" && style!==mine);
+        item.hidden=!include || !searchText(item.dataset.search).includes(query);
+        if(!item.hidden) {
+          counts.set(style,(counts.get(style)??0)+1);
+          total++;
+        }
+      }
+      for(const heading of group.querySelectorAll("h3")){
+        const count=counts.get(heading.dataset.style)??0;
+        heading.hidden=!count;
+        heading.lastChild.textContent=count;
+      }
+    }
+    $("noScenes").hidden=!!total;
+    $("presetsPanel").scrollTop=0;
   }
+  $("findScene").oninput=$("styles").onchange=filterLibrary;
+  function writeScenes(next) {
+    try { localStorage.setItem(storeKey,JSON.stringify(next)); }
+    catch {notify("Не удалось сохранить сцену. Проверьте свободное место в браузере.");return false;}
+    saved=next;
+    renderSaved();
+    return true;
+  }
+  function snapshot(name,draft=false) {
+    const image=document.createElement("canvas");
+    image.width=240;image.height=135;
+    image.getContext("2d").drawImage(graphics.composite(art),0,0,240,135);
+    return {name,draft,settings:{...state},time,orbit,warp:brush.serialize(),
+      layers:graphics.serializeScene(),image:image.toDataURL("image/jpeg",.78)};
+  }
+  function switchScene(next,title="") {
+    if(state.parts.length && !saved.some(s=>JSON.stringify(s.settings)===JSON.stringify(state)
+      && s.layers===graphics.serializeScene() && s.warp===brush.serialize())) {
+      if(!writeScenes([snapshot("Последняя сборка",true),...saved.filter(s=>!s.draft)])) return false;
+    }
+    workbench.reset();
+    sceneTitle=title;
+    time=next.time??0;
+    if(next.layers) graphics.restore(next.layers,sceneId(next.settings));
+    if(next.warp) brush.restore(next.warp); else brush.clear();
+    updateSettings({parts:[],...next.settings});
+    releaseUnusedModels(state.parts);
+    orbit=next.orbit??0;
+    return true;
+  }
+  function renderSaved() {
+    const area=$("savedScenes"), heading=document.createElement("h3");
+    heading.textContent=mine;
+    heading.append(document.createElement("span"));
+    heading.className="style-heading";
+    heading.dataset.style=mine;
+    area.replaceChildren(heading);
+    for(const entry of saved) {
+      const tile=document.createElement("div"), card=document.createElement("button");
+      tile.className="saved-tile";
+      tile.dataset.style=mine;
+      tile.dataset.search=entry.name;
+      card.className="preset-card";
+      const image=new Image(), label=document.createElement("span"), name=document.createElement("strong");
+      if(entry.image?.startsWith("data:image/jpeg;base64,")) image.src=entry.image;
+      image.alt="";
+      name.textContent=entry.name;
+      label.append(name);
+      card.append(image,label);
+      card.onclick=async ()=>{
+        try {
+          if(entry.settings.parts?.some(p=>p.asset)) await restoreAssets(entry.settings.parts);
+          switchScene(entry,entry.name);
+        } catch(error) { notify(error.message); }
+      };
+      const del=document.createElement("button");
+      del.className="button";
+      del.textContent="×";
+      del.title="Удалить сохранённую сцену";
+      del.onclick=()=>{
+        if(confirm("Удалить из каталога «"+entry.name+"»?")) writeScenes(saved.filter(s=>s!==entry));
+      };
+      tile.append(card,del);
+      area.append(tile);
+    }
+    filterLibrary();
+  }
+  $("saveScene").onclick=()=>{
+    const form=$("sceneForm");
+    form.hidden=!form.hidden;
+    if(!form.hidden) {
+      $("sceneName").value=$("compositionName").textContent;
+      $("sceneName").select();
+    }
+  };
+  $("openScene").onclick=()=>$("sceneFile").click();
+  $("sceneFile").onchange=async e=>{
+    const file=e.target.files[0];
+    if(!file) return;
+    e.target.value="";
+    try {
+      const entry=await readSceneFile(file);
+      if(switchScene(entry,entry.name)) {
+        $(entry.settings.parts.length?"partsTab":"shapeTab").click();
+        notify("Открыта сцена «"+entry.name+"»");
+      }
+    } catch(error) {
+      notify(error instanceof SyntaxError ? "Не удалось прочитать файл сцены." : error.message);
+    }
+  };
+  $("sceneForm").onsubmit=e=>{
+    e.preventDefault();
+    const name=$("sceneName").value.trim();
+    if(!name) return;
+    if(!writeScenes([snapshot(name),...saved])) return;
+    sceneTitle=name;
+    $("compositionName").textContent=name;
+    $("sceneForm").hidden=true;
+    $("findScene").value="";
+    $("styles").value=mine;
+    filterLibrary();
+    notify("Сцена сохранена в этом браузере");
+  };
+  $("blank").onclick=$("startParts").onclick=()=>{
+    if(switchScene({settings:{...base,...colorValues(palettes.Deimos),layout:20,
+      model:6,grain:6,yaw:-24,pitch:16}})) $("partsTab").click();
+  };
   for (const [style, filter] of categories) {
     const items = presets.filter(filter);
     const heading = document.createElement("h3");
@@ -191,6 +344,7 @@ function setupPresets() {
       card.className = "preset-card";
       card.dataset.preset = id;
       card.dataset.style = style;
+      card.dataset.search=[name,tag,style,id,layouts[settings.layout],modelNames[flightModel(settings)]].join(" ");
       const image = new Image();
       image.src = "Prismatic/assets/presets/" + id + ".jpg";
       image.alt = "";
@@ -203,14 +357,11 @@ function setupPresets() {
       caption.textContent = tag;
       text.append(title, caption);
       card.append(image, text);
-      card.addEventListener("click", () => {
-        time = 0;
-        brush.clear();
-        updateSettings(settings);
-      });
+      card.addEventListener("click", () => switchScene({settings}));
       list.append(card);
     }
   }
+  renderSaved();
 }
 
 let statusTimer;
@@ -263,9 +414,12 @@ const exportResolutions = [
 ];
 
 function setupExport() {
+  $("exportScene").onclick=saveWallpaperScene;
   $("saveShip").onclick = () => {
-    const url = URL.createObjectURL(marathonGLB(state.c4));
-    download(url, "UESC-Marathon.glb");
+    let url;
+    try { url=URL.createObjectURL(flightGLB(state)); }
+    catch(error) { return notify(error.message); }
+    download(url, (state.parts.some(p=>p.asset)?"Prismatic-scene":modelNames[flightModel(state)].replace(" ", "-")) + ".glb");
     setTimeout(() => URL.revokeObjectURL(url), 5000);
     notify("Модель GLB сохранена с базовыми материалами");
   };
@@ -293,7 +447,9 @@ function setupExport() {
     exportPNG(width, height);
   });
   $("config").addEventListener("click", () => {
-    const data = JSON.stringify(window.prismatic.config(), null, 2);
+    let data;
+    try { data=JSON.stringify(window.prismatic.config(),null,2); }
+    catch(error) { return notify(error.message); }
     const url = URL.createObjectURL(
       new Blob([data], { type: "application/json" }),
     );
@@ -309,6 +465,7 @@ function setupPreview() {
   const closeButton = $("focusPreview");
   const full = $("full");
   function togglePanel() {
+    dirty=true;
     panel.hidden = !panel.hidden;
     graphics.preview(panel.hidden);
     openButton.hidden = !panel.hidden;
@@ -357,7 +514,7 @@ function setupPreview() {
 
 function orbitEnabled() {
   return (
-    canOrbit(state.layout) && $("layersPanel").hidden && $("toolsPanel").hidden
+    canOrbit(state) && $("layersPanel").hidden && $("toolsPanel").hidden
   );
 }
 
@@ -370,16 +527,45 @@ function setOpening(opening) {
 }
 function setupOrbit() {
   let pointer;
+  modelNames.forEach((name, i) => $("model").add(new Option(name, i)));
+  equipmentNames.forEach((name, i) => $("equipment").add(new Option(name, i)));
+  $("equipment").onchange = e => updateSettings({equipment: e.target.value});
+  $("fly").onclick = () => updateSettings({animate: !state.animate});
+  function defaultView(model) {
+    if (model===6) return {yaw:-24,pitch:16,roll:0};
+    if (model > 2) return fleetPresets.find(p => p.settings.model === model).settings;
+    if (cameraPreset && model === flightModel(cameraPreset) && canOrbit(cameraPreset))
+      return cameraPreset;
+    const source = classicPresets.find(p => p.settings.layout === state.layout && canOrbit(p.settings));
+    return (source ?? classicPresets.find(p => p.id === "marathon")).settings;
+  }
+  function chooseModel(model, reset = false) {
+    const selected = flightModel({...state, model});
+    if (!reset && (!selected || selected === flightModel(state))) return updateSettings({model});
+    const view = defaultView(selected);
+    const {yaw,pitch,roll,modules,spread,modelScale,modelX,modelY} = view;
+    const placement = view.layout === state.layout ? {modelScale,modelX,modelY} : {};
+    updateSettings({
+      ...(reset ? {...modelDefaults, ...placement} : {}),
+      model, yaw, pitch, roll, spin:0,
+      ...(selected > 2 && selected < 6 ? {modules,spread} : {}),
+    });
+  }
+  $("model").onchange = e => chooseModel(Number(e.target.value));
+  $("resetHull").onclick = () => chooseModel(state.model, true);
+  $("varyHull").onclick = () => updateSettings({
+    modules: randomBetween(3,12), spread: randomBetween(0,100),
+    equipment: randomBetween(0,equipmentNames.length-1),
+    lamps: randomBetween(40,100),
+  });
   $("orbitLink").onclick = () => {
     $("shapeTab").click();
     $("shapePanel").scrollTop = 0;
   };
   $("resetOrbit").onclick = () => {
-    const { yaw, pitch } = presets.find(
-      (p) => p.settings.layout === state.layout,
-    ).settings;
+    const { yaw, pitch, roll } = defaultView(flightModel(state));
     time = 0;
-    updateSettings({ yaw, pitch, roll: 0, spin: 0, opening: 0 });
+    updateSettings({ yaw, pitch, roll, spin: 0, opening: 0 });
   };
   capsuleModes.forEach((name, i) => $("capsuleMode").add(new Option(name, i)));
   $("capsuleMode").onchange = e => {
@@ -400,6 +586,11 @@ function setupOrbit() {
   $("packMotion").onclick = () => updateSettings({ animate: !state.animate });
   $("packOpen").onclick = () => setOpening(state.opening > 49 ? 0 : 100);
   $("spinShip").onclick = () => updateSettings({ spin: state.spin ? 0 : 6 });
+  art.addEventListener("wheel", e => {
+    if (!orbitEnabled() || !flightModel(state) || e.ctrlKey || !e.deltaY) return;
+    e.preventDefault();
+    updateSettings({modelScale: state.modelScale - Math.sign(e.deltaY)*4});
+  }, {passive:false});
   art.addEventListener("pointerdown", (e) => {
     if (!orbitEnabled() || pointer || e.button !== 0) return;
     if (state.spin) updateSettings({ spin: 0 });
@@ -411,12 +602,24 @@ function setupOrbit() {
       pitch: state.pitch,
       roll: state.roll,
       bank: e.shiftKey,
+      move: e.altKey && flightModel(state),
+      modelX: state.modelX, modelY: state.modelY,
     };
     art.setPointerCapture(e.pointerId);
     $("panel").classList.add("orbit-drag");
   });
   art.addEventListener("pointermove", (e) => {
     if (e.pointerId !== pointer?.id || !orbitEnabled()) return;
+    if (pointer.move) {
+      const a = (state.angle/100-.5)*1.8;
+      const dx=e.clientX-pointer.x, dy=e.clientY-pointer.y;
+      const scale=200/(.65+.007*state.zoom);
+      updateSettings({
+        modelX:pointer.modelX+scale*(dx*Math.cos(a)-dy*Math.sin(a))/art.clientWidth,
+        modelY:pointer.modelY+scale*(dy*Math.cos(a)+dx*Math.sin(a))/art.clientHeight,
+      });
+      return;
+    }
     const degrees = 240 / Math.min(art.clientWidth, art.clientHeight);
     const yaw = pointer.yaw + (e.clientX - pointer.x) * degrees;
     updateSettings(
@@ -437,6 +640,7 @@ function setupOrbit() {
 }
 
 function setupStudio() {
+  workbench=createWorkbench();
   setupOrbit();
   setupTabs();
   setupPresets();
@@ -444,17 +648,16 @@ function setupStudio() {
   setupExport();
   setupPreview();
   layouts.forEach((name, index) => $("layout").add(new Option(name, index)));
-  $("layout").addEventListener("change", (event) =>
-    updateSettings({ layout: event.target.value }),
-  );
+  $("layout").addEventListener("change", (event) => {
+    sceneTitle="";
+    updateSettings({ layout: event.target.value });
+  });
   for (const [id, keys] of Object.entries({
+    hullControls: ["modules", "spread"],
+    placementControls: ["modelScale","modelX","modelY","lamps"],
+    cameraControls: ["yaw","pitch","roll","spin","detail"],
+    openingControls: ["opening"],
     shapeControls: [
-      "yaw",
-      "pitch",
-      "roll",
-      "spin",
-      "opening",
-      "detail",
       "x",
       "y",
       "angle",
@@ -510,13 +713,14 @@ function setupStudio() {
 }
 
 // Preserve flat normals and separate PBR materials for offline inspection.
-function marathonGLB(accent) {
-  const data = marathonMesh();
+function flightGLB(settings) {
+  const data = flightMesh(settings);
+  const model = flightModel(settings);
   const palette = [
     "#141722",
     "#414552",
     "#e0d6ab",
-    accent,
+    settings.c4,
     "#77b6da",
     "#e5f4ff",
     "#747274",
@@ -536,7 +740,7 @@ function marathonGLB(accent) {
     asset: { version: "2.0", generator: "Prismatic" },
     scene: 0,
     scenes: [{ nodes: [0] }],
-    nodes: [{ name: "UESC Marathon", mesh: 0 }],
+    nodes: [{ name: modelNames[model], mesh: 0 }],
     meshes: [{ primitives: [] }],
     materials: [],
     bufferViews: [],
@@ -574,7 +778,7 @@ function marathonGLB(accent) {
         metallicFactor: material < 5 ? 0.31 : 0,
         roughnessFactor: material < 5 ? 0.55 : 0.94,
       },
-      emissiveFactor: material === 5 ? color : [0, 0, 0],
+      emissiveFactor: material === 5 ? color.map(c => Math.min(1,c*settings.lamps/65)) : [0, 0, 0],
     });
     const pos = [],
       norm = [],
@@ -596,6 +800,7 @@ function marathonGLB(accent) {
       }
       indices.push(ids.get(key));
     }
+    if (!indices.length) return;
     const POSITION = add(new Float32Array(pos), "VEC3", { min, max });
     const NORMAL = add(new Float32Array(norm), "VEC3");
     doc.meshes[0].primitives.push({
@@ -604,11 +809,65 @@ function marathonGLB(accent) {
       indices: add(new Uint32Array(indices), "SCALAR"),
     });
   });
+  if(!data.length) {
+    doc.nodes=[];
+    doc.scenes[0].nodes=[];
+    doc.meshes=[];
+  }
+  // Share interleaved vertices and images across instances. A material
+  // override needs only a new mesh descriptor referencing the same data.
+  const sources=new Map(), meshes=new Map();
+  function appendView(array,byteStride) {
+    const index=doc.bufferViews.push({buffer:0,byteOffset:bytes,byteLength:array.byteLength,byteStride})-1;
+    const pad=(4-array.byteLength%4)%4;
+    chunks.push(array,new Uint8Array(pad));
+    bytes+=array.byteLength+pad;
+    return index;
+  }
+  function sourcePrimitives(id) {
+    if(sources.has(id)) return sources.get(id);
+    const asset=meshLibrary.get(id);
+    if(!asset) throw Error("Нет данных модели. Откройте ZIP сцены.");
+    const {vertices,groups,images}=asset;
+    const bufferView=appendView(vertices,44);
+    const materials=images.map(image=>{
+      const source=(doc.images??=[]).push({bufferView:appendView(image.bytes),mimeType:image.mime})-1;
+      const index=(doc.textures??=[]).push({source})-1;
+      return doc.materials.push({doubleSided:true,pbrMetallicRoughness:{
+        baseColorTexture:{index},metallicFactor:0,roughnessFactor:.8}})-1;
+    });
+    const primitives=groups.map(({first,count,image})=>{
+      const min=[Infinity,Infinity,Infinity], max=[-Infinity,-Infinity,-Infinity];
+      for(let i=first*11;i<(first+count)*11;i+=11) for(let k=0;k<3;k++) {
+        min[k]=Math.min(min[k],vertices[i+k]);
+        max[k]=Math.max(max[k],vertices[i+k]);
+      }
+      const field=(offset,type="VEC3",bounds={})=>doc.accessors.push({
+        bufferView,byteOffset:first*44+offset,componentType:5126,count,type,...bounds
+      })-1;
+      return {attributes:{POSITION:field(0,"VEC3",{min,max}),NORMAL:field(12),
+        TEXCOORD_0:field(24,"VEC2"),COLOR_0:field(32)},material:materials[image]};
+    });
+    sources.set(id,primitives);
+    return primitives;
+  }
+  for(const p of settings.parts??[]) {
+    if(!p.asset || p.hidden) continue;
+    const key=p.asset+"/"+p.mat;
+    if(!meshes.has(key)) {
+      const primitives=sourcePrimitives(p.asset).map(prim=>{
+        if(p.mat===-1) return prim;
+        const {POSITION,NORMAL}=prim.attributes;
+        return {attributes:{POSITION,NORMAL},material:p.mat};
+      });
+      meshes.set(key,doc.meshes.push({primitives})-1);
+    }
+    doc.scenes[0].nodes.push(doc.nodes.push({name:p.name,mesh:meshes.get(key),matrix:modelTransform(p)})-1);
+  }
   doc.buffers.push({ byteLength: bytes });
-  const json = JSON.stringify(doc);
-  const meta = new TextEncoder().encode(
-    json.padEnd(Math.ceil(json.length / 4) * 4, " "),
-  );
+  const json = new TextEncoder().encode(JSON.stringify(doc));
+  const meta = new Uint8Array(Math.ceil(json.length/4)*4).fill(32);
+  meta.set(json);
   const header = new Uint32Array([
     0x46546c67,
     2,

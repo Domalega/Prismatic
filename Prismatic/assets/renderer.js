@@ -1,11 +1,12 @@
 "use strict";
 
 function createRenderer(canvas, brush) {
-  const gl = canvas.getContext("webgl", {
+  const options = {
     alpha: false,
     antialias: false,
     preserveDrawingBuffer: true,
-  });
+  };
+  const gl = canvas.getContext("webgl2", options) || canvas.getContext("webgl", options);
   if (!gl)
     throw Error("WebGL недоступен. Включите аппаратное ускорение в браузере.");
   function sh(type, src) {
@@ -55,6 +56,7 @@ function createRenderer(canvas, brush) {
       "Mono",
       "Warp",
       "Ship",
+      "Placement",
       "Orbit",
       "Motion",
       "Plastic",
@@ -144,6 +146,61 @@ function createRenderer(canvas, brush) {
     }
     return { t, f };
   }
+  // The models draw offscreen. Canvas antialiasing only affects the final
+  // full-screen quad, so resolve coverage here, before grain and typography.
+  const limit = Math.min(4096, gl.getParameter(gl.MAX_TEXTURE_SIZE),
+    gl.getParameter(gl.MAX_RENDERBUFFER_SIZE));
+  const samples = format => gl.getInternalformatParameter(gl.RENDERBUFFER, format, gl.SAMPLES);
+  let msaa = !!gl.blitFramebuffer && samples(gl.RGBA8).includes(4)
+    && samples(gl.DEPTH_COMPONENT16).includes(4);
+  let surface;
+  function modelTarget(pixels, fallback) {
+    // Share one color/depth pair across the mutually exclusive mesh passes.
+    const side = Math.min(limit, msaa ? Math.min(2560, Math.ceil(pixels / 128) * 128) : fallback);
+    if (surface?.side === side) return surface;
+    surface?.dispose();
+    surface = null;
+    const resolved = target(side, side);
+    const f = msaa ? gl.createFramebuffer() : resolved.f;
+    const attachments = [];
+    gl.bindFramebuffer(gl.FRAMEBUFFER, f);
+    function attach(slot, format) {
+      const rb = gl.createRenderbuffer();
+      attachments.push(rb);
+      gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
+      if (msaa) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, 4, format, side, side);
+      else gl.renderbufferStorage(gl.RENDERBUFFER, format, side, side);
+      gl.framebufferRenderbuffer(gl.FRAMEBUFFER, slot, gl.RENDERBUFFER, rb);
+    }
+    function dispose() {
+      for (const rb of attachments) gl.deleteRenderbuffer(rb);
+      if (f !== resolved.f) gl.deleteFramebuffer(f);
+      gl.deleteTexture(resolved.t);
+      gl.deleteFramebuffer(resolved.f);
+    }
+    if (msaa) attach(gl.COLOR_ATTACHMENT0, gl.RGBA8);
+    attach(gl.DEPTH_ATTACHMENT, gl.DEPTH_COMPONENT16);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) {
+      dispose();
+      if (!msaa) throw Error("Недоступен буфер глубины модели");
+      msaa = false;
+      return modelTarget(pixels, fallback);
+    }
+    function resolve(mipmaps) {
+      if (msaa) {
+        gl.bindFramebuffer(gl.READ_FRAMEBUFFER, f);
+        gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, resolved.f);
+        gl.blitFramebuffer(0,0,side,side, 0,0,side,side, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      }
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D, resolved.t);
+      if (mipmaps) gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER,
+        mipmaps ? gl.LINEAR_MIPMAP_LINEAR : gl.LINEAR);
+    }
+    return surface = {f, side, resolve, dispose};
+  }
   function pass(input, output, w, h, dx, dy) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, output);
     use(bp);
@@ -163,16 +220,20 @@ function createRenderer(canvas, brush) {
       if (canvas.width !== w) canvas.width = w;
       if (canvas.height !== h) canvas.height = h;
       if (state.layout === 24) state = {...state, layout: sceneId(state)};
-      const flight = isShipLayout(state.layout);
+      const flight = flightModel(state);
       const pack = isPackage(state.layout);
-      let crop;
+      let crop, shipSpan = [0,0];
+      if (!flight && !pack && surface) {
+        surface.dispose();
+        surface = null;
+      }
       if (pack) {
-        packPass ??= createPackPass(gl, sh, target);
+        packPass ??= createPackPass(gl, sh, target, modelTarget);
         crop = packPass(w, h, t, state);
       }
       if (flight) {
-        shipPass ??= createShipPass(gl, sh, target);
-        shipPass(w, h, t, state);
+        shipPass ??= createShipPass(gl, sh, target, modelTarget);
+        shipSpan = shipPass(w, h, t, state);
       }
       gl.activeTexture(gl.TEXTURE0);
       gl.viewport(0, 0, w, h);
@@ -241,6 +302,7 @@ function createRenderer(canvas, brush) {
       }
       gl.uniform1i(loc.Warp, 1);
       gl.uniform1i(loc.Ship, flight ? 2 : 1);
+      gl.uniform4f(loc.Placement, state.modelX / 100, state.modelY / 100, ...shipSpan);
       gl.uniform1f(loc.Mono, Number(state.monochrome));
       gl.uniform1f(loc.Density, state.density / 100);
       gl.uniform2f(loc.Res, w, h);

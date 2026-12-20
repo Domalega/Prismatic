@@ -38,6 +38,7 @@
           </div>
         </div>
         <div class="panel-actions">
+          <button id="exportTab" class="button" aria-controls="exportPanel" aria-pressed="false">Экспорт</button>
           <button
             id="full"
             class="button icon-button"
@@ -61,66 +62,77 @@
         </div>
       </header>
       <div class="tabs" role="tablist" aria-label="Разделы настроек">
-        <button
-          id="shapeTab"
-          type="button"
-          role="tab"
-          aria-controls="shapePanel"
-          aria-selected="false"
-          tabindex="-1"
-        >
-          Форма
-        </button>
-        <button
-          id="textureTab"
-          type="button"
-          role="tab"
-          aria-controls="texturePanel"
-          aria-selected="true"
-        >
-          Текстура
-        </button>
-        <button
-          id="toolsTab"
-          title="Кисть и анимация"
-          type="button"
-          role="tab"
-          aria-controls="toolsPanel"
-          aria-selected="false"
-          tabindex="-1"
-        >
-          Кисть
-        </button>
-        <button
-          id="layersTab"
-          type="button"
-          role="tab"
-          aria-controls="layersPanel"
-          aria-selected="false"
-          tabindex="-1"
-        >
-          Слои
-        </button>
-        <button
-          id="presetsTab"
-          type="button"
-          role="tab"
-          aria-controls="presetsPanel"
-          aria-selected="false"
-          tabindex="-1"
-        >
-          Пресеты
-        </button>
-        <button
-          id="exportTab"
-          type="button"
-          role="tab"
-          aria-controls="exportPanel"
-          aria-selected="false"
-          tabindex="-1"
-        >
-          Экспорт
-        </button>
+        <button id="presetsTab" role="tab" aria-controls="presetsPanel" aria-selected="false" tabindex="-1">Каталог</button>
+        <button id="shapeTab" role="tab" aria-controls="shapePanel" aria-selected="false" tabindex="-1">Сцена</button>
+        <button id="partsTab" role="tab" aria-controls="partsPanel" aria-selected="false" tabindex="-1">3D</button>
+        <button id="textureTab" role="tab" aria-controls="texturePanel" aria-selected="false" tabindex="-1">Цвет</button>
+        <button id="layersTab" role="tab" aria-controls="layersPanel" aria-selected="false" tabindex="-1">Слои</button>
+        <button id="toolsTab" role="tab" aria-controls="toolsPanel" aria-selected="false" tabindex="-1">Кисть</button>
+      </div>
+      <div id="partsPanel" class="settings-content" role="tabpanel" aria-labelledby="partsTab" hidden>
+        <div id="partsUnavailable">
+          <p class="hint">Для сборки выберите фон без предмета или упаковки.</p>
+          <button class="button wide" id="startParts">Открыть пустую сцену</button>
+        </div>
+        <div id="workbench">
+          <div class="layer-row" id="modelActions">
+            <button class="button primary" id="importModels">＋ Импорт 3D</button>
+            <select id="insertShip" aria-label="Добавить корабль"><option value="">＋ Корабль</option></select>
+            <input id="modelFiles" type="file" accept=".glb,.obj" multiple hidden />
+          </div>
+          <p id="fileHint" class="hint">В Blender выберите «Экспорт → glTF 2.0 → GLB». Перетащите на холст один или несколько GLB или OBJ.</p>
+          <div class="part-heading">
+            <h3>Добавить деталь</h3>
+            <button class="text-button" id="partBase">Корпус и камера ↗</button>
+          </div>
+          <div id="primitives"></div>
+          <div class="layer-row" id="partViews">
+            <button class="button" id="partFront">Спереди</button>
+            <button class="button" id="partTop">Сверху</button>
+            <button class="button" id="partIso">Объём</button>
+          </div>
+          <div class="part-heading">
+            <h3 id="partCount">Детали</h3>
+            <button id="replaceModel" class="text-button" title="Обновить выбранную модель, сохранив её положение, поворот и размер" hidden>Заменить файл</button>
+            <input id="replacementFile" type="file" accept=".glb,.obj" hidden />
+            <button class="button" id="undoPart" aria-label="Отменить" title="Отменить">↶</button>
+            <button class="button" id="redoPart" aria-label="Повторить" title="Повторить">↷</button>
+          </div>
+          <div id="partList"></div>
+          <p class="hint" id="partHint"></p>
+          <div id="partInspector">
+            <div class="layer-row">
+              <select id="partMat" aria-label="Материал"></select>
+              <button class="button" id="copyPart">Копия</button>
+              <button class="button" id="mirrorPart" title="Зеркальная копия по Z" aria-label="Зеркальная копия по Z">↔</button>
+              <button class="button" id="deletePart">Удалить</button>
+            </div>
+            <div class="layer-row" id="partModes">
+              <button class="button">Позиция</button>
+              <button class="button">Размер</button>
+              <button class="button">Поворот</button>
+            </div>
+            <div class="sliders" id="partControls"></div>
+            <details id="partMotion" class="fold">
+              <summary>Анимация объекта</summary>
+              <div class="layer-row">
+                <select id="pathType" aria-label="Траектория">
+                  <option>Без пути</option><option>Туда и обратно</option><option>Орбита</option><option>Восьмёрка</option><option disabled>Свой путь</option>
+                </select>
+                <button class="button" id="drawPath">Нарисовать</button>
+              </div>
+              <p class="hint" id="pathHint"></p>
+              <div class="sliders" id="pathControls"></div>
+              <h3>Вращение вокруг своей оси</h3>
+              <div class="sliders" id="spinControls"></div>
+              <div class="layer-row">
+                <button class="button" id="playMotion"></button>
+                <button class="button" id="muteMotion"></button>
+                <button class="button" id="clearMotion">Сбросить</button>
+              </div>
+            </details>
+          </div>
+        </div>
       </div>
       <div
         id="layersPanel"
@@ -199,6 +211,19 @@
       >
         <label class="field" for="layout">Композиция</label>
         <select id="layout"></select>
+        <div id="fleetOptions">
+          <label class="field" for="model">3D-модель на фоне</label>
+          <select id="model"></select>
+          <div id="gearOptions">
+            <label class="field" for="equipment">Оборудование</label>
+            <select id="equipment"></select>
+          </div>
+          <div id="hullControls" class="sliders"></div>
+          <div class="layer-row" id="hullActions">
+            <button class="button" id="varyHull">Новая сборка</button>
+            <button class="button" id="resetHull">Сбросить модель</button>
+          </div>
+        </div>
         <div id="capsuleOptions" hidden>
           <label class="field" for="capsuleMode">Режим капсулы</label>
           <div class="layer-row live-tools">
@@ -221,6 +246,7 @@
           </p>
         </div>
         <div id="shipHint" hidden>
+          <p id="fleetHint" class="hint">Alt + перетаскивание двигает модель. Колесо меняет её размер. Цвет корпуса задаёт «Акцент 4».</p>
           <p class="hint">
             Тяните по холсту для поворота. Shift меняет крен. Автовращение
             работает независимо от анимации фона.
@@ -228,12 +254,23 @@
           <div class="layer-row">
             <button id="resetOrbit" class="button">Исходный ракурс</button
             ><button id="spinShip" class="button">Вращать</button>
+            <button id="fly" class="button" hidden>Полёт</button>
           </div>
         </div>
-        <div id="shapeControls" class="sliders"></div>
+        <button class="button wide" id="editParts">Добавить детали в 3D</button>
+        <details id="cameraGroup" class="fold">
+          <summary>Размер и ракурс</summary>
+          <div id="placementControls" class="sliders"></div>
+          <div id="cameraControls" class="sliders"></div>
+        </details>
+        <div id="openingControls" class="sliders"></div>
+        <details class="fold" id="backgroundGroup">
+          <summary>Геометрия фона</summary>
+          <div id="shapeControls" class="sliders"></div>
         <button id="random" class="button wide" type="button">
           Вариация формы
         </button>
+        </details>
       </div>
       <div
         id="texturePanel"
@@ -306,20 +343,42 @@
         tabindex="0"
         hidden
       >
-        <div id="styles" aria-label="Стили обоев"></div>
-        <button id="orbitLink" class="button wide" hidden>
-          Вращать корабль · Форма
-        </button>
+        <div id="libraryTools">
+          <div class="layer-row">
+            <input id="findScene" type="search" placeholder="Поиск сцен" aria-label="Поиск сцен" />
+            <select id="styles" aria-label="Категория"></select>
+          </div>
+          <div class="layer-row">
+            <button id="blank" class="button primary">＋ Своя сборка</button>
+            <button id="saveScene" class="button" title="Сохранить сцену в этом браузере">Сохранить</button>
+            <button id="openScene" class="button" title="Открыть ZIP или scene.json из Prismatic">Открыть</button>
+            <input id="sceneFile" type="file" accept=".zip,.json" hidden />
+          </div>
+          <form id="sceneForm" class="layer-row" hidden>
+            <input id="sceneName" type="text" maxlength="60" required placeholder="Название сцены" aria-label="Название сцены" />
+            <button class="button" type="submit">Сохранить</button>
+          </form>
+        </div>
+        <button id="orbitLink" class="button wide">Настроить сцену</button>
+        <div id="savedScenes" class="preset-list"></div>
+        <p id="noScenes" class="hint" hidden>Сцен не найдено</p>
         <div id="presets" class="preset-list"></div>
       </div>
       <div
         id="exportPanel"
         class="settings-content"
-        role="tabpanel"
+        role="region"
         aria-labelledby="exportTab"
         tabindex="0"
         hidden
       >
+        <section class="scene-export">
+          <h3>Wallpaper Engine</h3>
+          <label for="wallName" class="field">Название обоев</label>
+          <input id="wallName" maxlength="60" type="text" placeholder="Моя сцена" />
+          <p class="hint">В архиве только текущая сцена, её превью и настройки воспроизведения. Распакуйте папку в projects/myprojects.</p>
+          <button class="button primary wide" id="exportScene">Скачать сцену · ZIP</button>
+        </section>
         <form id="exportForm">
           <h3>Изображение PNG</h3>
           <label class="field" for="resolution">Разрешение</label>
@@ -356,12 +415,11 @@
         <button id="saveShip" class="button wide" type="button" hidden>
           Сохранить модель GLB
         </button>
-        <section class="settings-section" aria-labelledby="wallpaperTitle">
-          <h3 id="wallpaperTitle">Wallpaper Engine</h3>
-          <button id="config" class="button wide" type="button">
-            Сохранить project.json
-          </button>
-        </section>
+        <details class="fold">
+          <summary>Для старого проекта Wallpaper Engine</summary>
+          <p class="hint">Полный каталог со всеми композициями. Требуется папка Prismatic.</p>
+          <button id="config" class="button wide" type="button">Сохранить общий project.json</button>
+        </details>
       </div>
       <footer class="panel-footer">
         <button
@@ -383,8 +441,13 @@
     <script src="Prismatic/assets/packages.js" defer></script>
     <script src="Prismatic/assets/shaders.js" defer></script>
     <script src="Prismatic/assets/marathon.js" defer></script>
+    <script src="Prismatic/assets/fleet.js" defer></script>
+    <script src="Prismatic/assets/model-assets.js" defer></script>
+    <script src="Prismatic/assets/model-import.js" defer></script>
     <script src="Prismatic/assets/renderer.js" defer></script>
     <script src="Prismatic/assets/brush.js" defer></script>
+    <script src="Prismatic/assets/workbench.js" defer></script>
+    <script src="Prismatic/assets/scene-export.js" defer></script>
     <script src="Prismatic/assets/studio.js" defer></script>
     <script src="Prismatic/assets/graphics.js" defer></script>
     <script src="Prismatic/assets/app.js" defer></script>

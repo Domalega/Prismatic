@@ -287,6 +287,7 @@ vec3 infra(vec2 p,float ph,float t) {
  return c;
 }
 uniform sampler2D uShip;
+uniform vec4 uPlacement;
 
 float stars(vec2 p,float ph){
  vec2 v=p*106.+ph;
@@ -346,23 +347,23 @@ vec3 flight(vec2 p,float ph,float t,float aspect){
   c+=uC5*exp(-430.*abs(d));
   c+=vec3(.58,.78,1.)*exp(-12.*length(v-vec2(.415,.11)));
  }
- float span=(day?.88:1.124)*mix(.88,1.29,wide)*(.65+.67*uWidth);
- vec2 q=p-vec2(.133*wide,(day?-.111:.0)+.013*sin(t*.4));
- if(studio){
-  span=min(aspect*1.142,2.69)/min(aspect,1.)*(.65+.67*uWidth);
-  q=p-vec2(0.,span*.022);
- }
- vec2 uv=vec2(q.x,-q.y)/span+.5;
- if(min(uv.x,uv.y)>0. && max(uv.x,uv.y)<1.){
-  vec2 aa=vec2(.295/(span*min(uRes.x,uRes.y)),0.);
-  vec4 ship=.25*(texture2D(uShip,uv+aa.xx)+texture2D(uShip,uv-aa.xx)
-    +texture2D(uShip,uv+vec2(aa.x,-aa.x))+texture2D(uShip,uv+vec2(-aa.x,aa.x)));
-  if(day){
-   ship.rgb=ship.rgb*vec3(1.05,.81,.72)+ship.a*vec3(.061,.007,.014);
-  }
-  c=c*(1.-ship.a)+ship.rgb;
- }
  return c;
+}
+vec3 compositeShip(vec3 c,vec2 p,float t,float aspect){
+ bool day=uLayout==16.;
+ float span=uPlacement.z;
+ vec2 center=vec2(0.,.013*sin(t*.4));
+ if(day || uLayout==17.) center+=vec2(.133*s(1.,1.7,aspect),day?-.111:0.);
+ if(uLayout==20.) center=vec2(0.,uPlacement.w*.022);
+ vec2 q=p-center-uPlacement.xy*vec2(max(1.,aspect),max(1.,1./aspect))*.5;
+ vec2 uv=vec2(q.x,-q.y)/span+.5;
+ // Keep derivatives continuous at the transparent target border for mip selection.
+ vec2 a=vec2(.375,.125)/(span*min(uRes.x,uRes.y)*mix(.65,1.35,uZoom));
+ vec2 b=vec2(-a.y,a.x);
+ vec4 ship=.25*(texture2D(uShip,uv+a)+texture2D(uShip,uv-a)
+   +texture2D(uShip,uv+b)+texture2D(uShip,uv-b));
+ if(day) ship.rgb=ship.rgb*vec3(1.05,.81,.72)+ship.a*vec3(.061,.007,.014);
+ return c*(1.-ship.a)+ship.rgb;
 }
 vec3 citadel(vec2 p,float ph,float t){
  vec3 c=mix(uBg,uC5,.72*s(-.3,.24,p.y));
@@ -536,6 +537,7 @@ else {
  else if(uLayout<19.5) col=tundra(p,phase,t);
  else col=flight(p,phase,t,aspect);
 }
+if(uPlacement.z>0.) col=compositeShip(col,uLayout<12.5?p/min(1.,aspect):p,t,aspect);
 gl_FragColor=vec4(clamp(textureLayer(col),0.,1.),1.);}`;
 const blurFragment = `precision highp float;
 uniform sampler2D uImage;uniform vec2 uRes,uStep;

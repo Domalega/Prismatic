@@ -9,9 +9,10 @@ let hostFPS = 60;
 let time = 0;
 let orbit = 0;
 function viewSettings() {
-  return canOrbit(state.layout) && orbit
+  const view=canOrbit(state) && orbit
     ? { ...state, yaw: state.yaw + orbit }
     : state;
+  return view.parts.some(p=>p.motion)?{...view,parts:view.parts.map(p=>animatedPart(p,time))}:view;
 }
 let lastDraw = 0;
 let lastTick = 0;
@@ -55,6 +56,7 @@ function randomForm() {
 }
 
 function randomComposition() {
+  if (!isWallpaper) sceneTitle="";
   const layout =
     (state.layout + randomBetween(1, layouts.length - 1)) % layouts.length;
   const choices = Object.values(palettes);
@@ -71,7 +73,7 @@ function randomComposition() {
     zoom: randomBetween(38, 67),
     grain: randomBetween(7, 45),
     density: randomBetween(-35, 75),
-    blur: randomBetween(0, 32),
+    blur: 0,
     brightness: randomBetween(82, 110),
     seed: randomBetween(0, 100),
   });
@@ -79,10 +81,13 @@ function randomComposition() {
 }
 
 function resetStudio() {
+  sceneTitle="";
+  workbench.reset();
   brush.clear();
   time = 0;
   graphics.reset();
   updateSettings(studioDefaults);
+  releaseUnusedModels(state.parts);
 }
 
 function renderPNG(width, height) {
@@ -126,22 +131,41 @@ function renderPNG(width, height) {
 }
 
 window.prismatic = {
-  config: () => wallpaperConfig(state, brush.serialize(), graphics.serialize()),
+  config: () => {
+    const config=wallpaperConfig(state,brush.serialize(),graphics.serialize());
+    if(state.parts.some(p=>p.asset)) config.general.properties.meshdata={
+      type:"textinput",text:"Геометрия 3D",condition:"false",value:JSON.stringify(packedAssets(state.parts))
+    };
+    return config;
+  },
   getState: () => ({ ...state }),
   randomize: randomComposition,
   set: (key, value) => updateSettings({ [key]: value }),
   render: renderPNG,
 };
 
+let receivedLayout = false;
 window.wallpaperPropertyListener = {
-  applyUserProperties(properties) {
+  async applyUserProperties(properties) {
     if (isWallpaper) graphics.applyWidgets(properties);
     if (isWallpaper && properties.prismaticlayers)
       graphics.load(properties.prismaticlayers.value);
     if (isWallpaper && properties.prismaticwarp) {
       brush.load(properties.prismaticwarp.value);
     }
-    updateSettings(wallpaperSettings(properties));
+    const values = wallpaperSettings(properties);
+    if(properties.meshdata && values.parts) {
+      try {
+        const records=await unpackAssets(normalizeParts(values.parts),JSON.parse(properties.meshdata.value));
+        records.forEach((asset,id)=>meshLibrary.set(id,asset));
+      } catch(error) { showRenderError(error.message); return; }
+    }
+    // Older projects have no placement keys. Keep the original framing even
+    // when the standalone wallpaper preview uses a closer view.
+    if (isWallpaper && !receivedLayout && properties.layout) {
+      receivedLayout = true;
+      updateSettings({...base, ...values});
+    } else updateSettings(values);
   },
   applyGeneralProperties(properties) {
     if (properties.fps) hostFPS = Number(properties.fps.value) || 60;
@@ -176,7 +200,7 @@ function frame(now) {
       randomElapsed += elapsed;
       if (randomElapsed >= state.randomInterval) randomComposition();
     }
-    const rotating = canOrbit(state.layout) && state.spin !== 0;
+    const rotating = canOrbit(state) && state.spin !== 0;
     if (rotating) orbit = (orbit + seconds * state.spin) % 360;
     if (state.animate) time += (elapsed * state.speed) / 20;
 
@@ -190,7 +214,9 @@ function frame(now) {
     ) {
       try {
         if (resized) graphics.refresh();
-        renderer.draw(width, height, time, viewSettings());
+        const view = viewSettings();
+        const selecting = !isWallpaper && !$("panel").hidden && !$("partsPanel").hidden;
+        renderer.draw(width, height, time, selecting ? {...view,selectedPart:workbench.selected} : view);
       } catch (error) {
         showRenderError(error.message);
         return;
@@ -217,9 +243,16 @@ art.addEventListener("webglcontextrestored", () => {
   paused = false;
   dirty = true;
 });
-try {
-  renderer = createRenderer(art, brush);
-  requestAnimationFrame(frame);
-} catch (error) {
-  showRenderError(error.message);
+async function startRenderer() {
+  if(!isWallpaper && state.parts.some(p=>p.asset)) {
+    try { await restoreAssets(state.parts); }
+    catch(error) { notify(error.message); }
+  }
+  try {
+    renderer = createRenderer(art, brush);
+    requestAnimationFrame(frame);
+  } catch (error) {
+    showRenderError(error.message);
+  }
 }
+startRenderer();
