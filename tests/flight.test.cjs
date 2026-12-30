@@ -36,7 +36,9 @@ test("gallery covers each built-in preset exactly once and keeps stable links",(
 });
 
 test("tour entry points and fallback routes stay in the same app",()=>{
-  assert.equal(api.galleryRoute("").mode,"studio");
+  assert.equal(api.galleryRoute("").mode,"gallery");
+  assert.equal(api.galleryRoute("").collection.id,"all");
+  assert.equal(api.galleryRoute("#studio").mode,"studio");
   assert.equal(api.galleryRoute("#unknown").mode,"studio");
   assert.equal(api.galleryRoute("#show/unknown").collection.id,"all");
   assert.equal(api.galleryRoute("#show/signal").collection.items.length,12);

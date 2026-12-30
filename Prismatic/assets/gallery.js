@@ -234,7 +234,7 @@ function createGallery(openScene) {
     if(mode!=="studio"){e.preventDefault();e.stopPropagation();}
   },true);
   window.addEventListener("hashchange",route);
-  if(location.hash) route();
+  route();
 
   function tick(now,dt){
     if(mode!=="show") return;

@@ -1,6 +1,6 @@
 # Единый сайт Prismatic
 
-[Редактор](../index.html) · [Галерея](../index.html#gallery/all) · [Показ](../index.html#show/all) · [Рендер и экспорт](architecture.md)
+[Галерея](../index.html) · [Редактор](../index.html#studio) · [Показ](../index.html#show/all) · [Рендер и экспорт](architecture.md)
 
 ## Точки входа
 
@@ -8,8 +8,8 @@
 
 | Адрес после index.html | Режим |
 | --- | --- |
-| Пустой адрес или `#studio` | Редактор с текущей работой |
-| [#gallery/all](../index.html#gallery/all) | Все встроенные обои |
+| Без фрагмента или [#gallery/all](../index.html#gallery/all) | Стартовая галерея со всеми встроенными обоями |
+| [#studio](../index.html#studio) | Редактор с текущей работой |
 | [#gallery/signal](../index.html#gallery/signal) | Только «Сигнал 02» |
 | [#show/series](../index.html#show/series) | Последовательный показ «Сигнала 02» и «Тау Кита» |
 | [#show/tau](../index.html#show/tau) | Четыре сцены «Тау Кита», начало с «Обратного прилива» |

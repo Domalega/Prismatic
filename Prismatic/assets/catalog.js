@@ -22,7 +22,7 @@ const collections = [
 ];
 
 function galleryRoute(hash) {
-  const [mode,group,id]=hash.slice(1).split("/");
+  const [mode,group,id]=(hash.slice(1)||"gallery").split("/");
   if(mode!=="gallery" && mode!=="show") return {mode:"studio"};
   const collection=collections.find(c=>c.id===group)??collections[0];
   const index=collection.items.findIndex(p=>p.id===id);
