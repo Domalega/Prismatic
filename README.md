@@ -1,6 +1,28 @@
 # Prismatic
 
+[Editor](index.html) · [Gallery](index.html#gallery/all) · [Presentation](index.html#show/all) · [Архитектура сайта](docs/site.md)
+
+Open **Каталог → Галерея** to browse the built-in wallpapers by collection. **Показ** starts a full-screen tour when supported. **К моей работе** returns to the untouched editor. **Изменить** opens the displayed wallpaper in the editor.
+
 [Download individual Wallpaper Engine scenes with previews](wallpapers/README.md)
+
+### [Сигнал 02 · Watch both series](index.html#show/series)
+
+The local viewer plays twelve Signal 02 scenes, then four remastered Tau Ceti scenes. Press **← / →** to select a scene, **Space** to pause and **F** for full screen. **АВТО** advances every 16 seconds. **ZIP** downloads the current Wallpaper Engine project. To edit, use **Каталог → Сигнал 02** in the [studio](index.html).
+
+[![Signal 02 and Tau Ceti](docs/screenshots/signal-02.jpg)](index.html#show/series)
+
+[Visual references and scene notes](docs/signal-02.md)
+
+Use the slider icon in the viewer to vary surface wear and generate a new set of markings. **ZIP** includes your current choices. In the studio, **Цвет → Грязь на модели** adjusts wear independently of film grain. **Слои → Маркировка** controls the style, number, scale, opacity and repeatable variant of the generated corner labels.
+
+### [Тау Кита · First series](index.html#show/tau)
+
+Open [Тау Кита](index.html#show/tau) locally to watch four animated encounters with the existing spacecraft. The tour starts with **Обратный прилив** and switches scenes every 18 seconds. Use **← / →** to leave the tour and choose a scene, or **Space** to pause. The viewer leaves your editor settings alone.
+
+| Потеря сигнала | Обратный прилив | Ложный след | Цветение |
+| --- | --- | --- | --- |
+| [![Marathon](Prismatic/assets/presets/dropout.jpg)](wallpapers/dropout.jpg) | [![Meridian](Prismatic/assets/presets/undertow.jpg)](wallpapers/undertow.jpg) | [![Kestrel](Prismatic/assets/presets/decoy.jpg)](wallpapers/decoy.jpg) | [![Helix](Prismatic/assets/presets/bloom.jpg)](wallpapers/bloom.jpg) |
 
 Prismatic is an offline WebGL editor for procedural wallpapers. Shape the composition, build a palette, add grain, and export a still frame at your display's resolution.
 
@@ -80,7 +102,7 @@ The lens, cassette and probe have removable rear covers. Turn them around and ad
 
 ![Object presets](docs/screenshots/objects.jpg)
 
-In **Каталог**, choose **Предметы** for the lens, data cassette, acoustic probe and **Полевой комплект**. Drag to rotate or choose **Сцена → Вращать**. The **Marathon** filter groups all twenty related presets. The other filters group the library by subject. Each object uses model-space materials and a moving studio light response. **Изгиб** and **Ширина** adjust its viewing angle.
+In **Каталог**, choose **Предметы** for the lens, data cassette, acoustic probe and **Полевой комплект**. Drag to rotate or choose **Сцена → Вращать**. The **Marathon** filter includes the **Тау Кита** series. The other filters group the library by subject. Each object uses model-space materials and a moving studio light response. **Изгиб** and **Ширина** adjust its viewing angle.
 
 ## UESC Marathon in 3D
 

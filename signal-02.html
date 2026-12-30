@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="ru">
+<meta charset="utf-8">
+<title>Prismatic</title>
+<a href="index.html#show/series">Открыть показ в Prismatic</a>
+<script>
+  const id=location.hash.slice(1);
+  location.replace("index.html#show/series"+(/^[a-z0-9-]+$/.test(id)?"/"+id:""));
+</script>
+</html>

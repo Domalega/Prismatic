@@ -2,8 +2,8 @@
 
 // Shared by the mesh and distance-field passes. Coordinates for texture
 // follow the part, while the two studio panels stay fixed in view space.
-const plasticGLSL = `
-uniform vec2 uPlastic;
+const wearGLSL = `
+uniform float uDirt;
 float resinHash(vec3 v){
  v=fract(v*vec3(.1031,.1030,.0973));
  v+=dot(v,v.yzx+33.33);
@@ -19,6 +19,41 @@ float resinNoise(vec3 p){
  vec2 v=mix(a,b,f.y);
  return mix(v.x,v.y,f.z)-.5;
 }
+// All frequencies use rest-space coordinates. The threshold grows the
+// deposits out from cavities instead of blending in a uniform brown tint.
+vec3 filteredWear(vec3 rgb,vec3 p,float cavity,float light,float metal,float pixel){
+ if(uDirt<=0.)return rgb;
+ float a=uDirt;
+ float cloud=resinNoise(p*9.);
+ vec3 v=p+vec3(.014,.008,-.012)*cloud;
+ float fine=1.-smoothstep(.42,1.45,pixel*528.);
+ float flecks=resinNoise(v*173.)*(1.-smoothstep(.52,1.52,pixel*173.));
+ float pits=resinNoise(p*528.)*fine;
+ float flow=resinNoise(v*vec3(127.,7.,111.))*(1.-smoothstep(.5,1.5,pixel*127.));
+ float patch=cloud*.34+resinNoise(v*28.)*.32+resinNoise(v*64.)*.21;
+ float soil=patch+.14*flow+.21*flecks+.16*pits+.19*cavity;
+ float threshold=.36-.44*a;
+ float film=smoothstep(threshold-.23,threshold+.09,soil);
+ float crust=smoothstep(threshold+.032,threshold+.087,soil);
+ float oxide=smoothstep(threshold-.003,threshold+.078,soil+.13*flow)-crust*.8;
+ vec3 scratch=vec3(dot(p.xy,vec2(.86,.51)),dot(p.xy,vec2(-.51,.86)),p.z);
+ float cut=smoothstep(.285,.42,resinNoise(scratch*vec3(21.,635.,94.))+.16*flecks)*fine;
+ float chip=smoothstep(.26,.39,pits+.32*flecks+.37*patch);
+ float energy=smoothstep(0.,.31,a);
+ vec3 base=rgb*(1.-(.31+.14*a)*film);
+ vec3 deposit=mix(vec3(.185,.089,.045),vec3(.053,.046,.039),crust);
+ deposit*=(.45+.84*light)*(.86+.55*flecks+.31*pits);
+ base=mix(base,deposit,clamp(.65*oxide+.85*crust,0.,.94));
+ float abrasion=clamp((chip*.74+cut)*(.2+film)*a,0.,1.);
+ vec3 under=mix(vec3(.25,.23,.19),vec3(.66,.69,.71),metal);
+ return mix(rgb,mix(base,under*(.44+light),abrasion),energy);
+}
+vec3 weathered(vec3 rgb,vec3 p,float cavity,float light,float metal){
+ return filteredWear(rgb,p,cavity,light,metal,0.);
+}
+`;
+const plasticGLSL = wearGLSL + `
+uniform vec2 uPlastic;
 uniform float uMetal;
 // Brushed aluminium. The tangent follows the part in view coordinates.
 // The broad band runs across the grain and the narrow glints follow it.
@@ -70,10 +105,10 @@ vec3 plasticLight(vec3 body, vec3 point, vec3 normalView, vec3 positionView,
 
 // Three studio studies. The signed distances are in model space. Material
 // numbers follow each surface, so labels travel with the moulded shells.
-const studioObjects = plasticGLSL + `
+const objectGeometry = plasticGLSL + `
 uniform vec3 uOrbit;
 uniform vec2 uMotion;
-float model, spread, wave;
+float spread, wave;
 float annulus(vec3 p,float radius,float halfDepth){
  vec2 v=vec2(length(p.xy)-radius,p.z);
  return length(vec2(v.x,max(0.,abs(v.y)-halfDepth)))-.004;
@@ -224,6 +259,7 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
  if(uLayout==27.)spread*=.64+.36*cos(wave*2.+(model-21.)*2.0944);
  size*=1.-.134*spread;
  vec2 q=(vec2(screen.x,-screen.y)-center)/size-vec2(0.,.012*sin(t*.56+model));
+ #ifndef STUDY
  vec2 shadow=(q-vec2(.072,-.364))/vec2(.34,.056);
  background*=1.-.41*exp(-dot(shadow,shadow))-.16*exp(-6.*dot(q,q));
  if(spread>0. && uLayout!=27.){
@@ -239,6 +275,7 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
    background=mix(background,tint,spread*(.7*scale+.8*(1.-s(0.,.002,abs(radius-.432)))))+
      tint*spread*(scan*.28*exp(-40.*line)+.16*exp(-48.*abs(pulse-.5))*exp(-5.*radius));
  }
+ #endif
  if(dot(q,q)>.31)return background;
  float beat=t+phase;
  vec3 eye=objectSpace(vec3(q,.61),beat);
@@ -415,6 +452,9 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
  }
  if(hit.y==6.){
    vec2 glass=rot(.36)*(uv-vec2(-.018,.012))+.036*vec2(sin(beat*.41),cos(beat*.37));
+   #ifdef STUDY_EYE
+   rgb=aperture(rgb,uv-vec2(-.018,.012),t);
+   #endif
    float box=rectMask(glass-vec2(-.043,.044),vec2(.033,.008));
    float sliver=exp(-abs(length(glass-vec2(.049,.006))-.096)*630.);
    rgb+=vec3(.74,.87,1.)*(.44*box+.27*sliver+.18*exp(-48.*length(glass+.05)));
@@ -422,9 +462,22 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
  }
  if(hit.y==7.)rgb+=vec3(.27,.29,.45)*(.5+.5*cos(p.x*18.+beat*.6))*s(-.091,.18,p.y);
  if(spread>0. && hit.y==4. && p.z>.09 && (model<22.5||p.y>-.08))rgb+=uC4*spread*.65;
+ #ifdef STUDY
+ if(hit.y!=6.){
+   float rim=pow(max(0.,1.-abs(dot(n,ray))),2.);
+   float keyCut=s(-.21,.19,-q.x-.55*q.y+.057*sin(t*.71));
+   vec3 tint=model<21.5?uC4:model<22.5?uC3:uC2;
+   rgb*=vec3(.77,.87,1.)*(.22+.82*keyCut);
+   rgb+=tint*(rim*.77+.19*max(0.,1.-keyCut)*ao)*.96;
+ }
+ #endif
+ if(hit.y!=6. && hit.y!=7.)
+   rgb=weathered(rgb,p,1.-ao*.7-vis*.3,key,alloy);
  if(hit.y==5.)rgb=uC4*1.2;
  return rgb;
 }
+`;
+const studioObjects = "float model;\n" + objectGeometry + `
 vec3 studioObject(vec2 screen,float phase,float t,float aspect){
  vec3 bg=uBg*(1.07-.31*length(screen+vec2(.36,.37)));
  if(uLayout<26.5){

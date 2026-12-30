@@ -3,13 +3,15 @@
 // Shared by the depth pass, color pass and GLB writer. X is the docking axis.
 function flightMesh(state, rigged = false) {
   const model = flightModel(state);
-  if (model === 2 && !state.equipment && !state.parts?.length) return marathonMesh();
+  const split = rigged && state.layout === 37;
+  if (model === 2 && !state.equipment && !state.parts?.length) return marathonMesh(split);
   const mesh = [];
   const {sin, cos, PI} = Math;
   const tau = 2 * PI, count = state.modules, reach = state.spread / 100;
   const carbon = 0, steel = 1, ivory = 2, paint = 3, silver = 4, light = 5;
-  // Bit 3 marks the moving assembly for the GPU only. GLB keeps plain IDs.
-  let moving = false, transform, partTag=0;
+  // Tags 8, 16–399, 512+ and 640+ identify assemblies, editable parts,
+  // individual vanes and moon sections on the GPU. GLB keeps plain IDs.
+  let transform, rigTag=0;
   const polar = (x,r,a,z=0) => [x, r*cos(a)-z*sin(a), r*sin(a)+z*cos(a)];
   function face(a,b,c,d,material) {
     if (transform) [a,b,c,d] = [a,b,c,d].map(transform);
@@ -18,21 +20,31 @@ function flightMesh(state, rigged = false) {
     const len = Math.hypot(...n);
     if (len < 1e-8) return;
     const normal = n.map(x => x/len);
-    const id = material + (rigged ? (moving ? 8 : partTag) : 0);
+    const id = material + (rigged ? rigTag : 0);
     for (const p of [a,b,c,a,c,d]) mesh.push(...p,...normal,id);
   }
-  // Extrude between two rectangular ribs, allowing swept and tapered foils.
+  // Chamfer the long edges and both end caps. Use the same ribs for the
+  // light views, the visible pass, the animated assemblies and GLB export.
   function foil(a, x1,r1,h1,w1, x2,r2,h2,w2, mat, z=0) {
-    const rib = (x,r,h,w) => [
-      polar(x,r-h,a,z-w), polar(x,r+h,a,z-w),
-      polar(x,r+h,a,z+w), polar(x,r-h,a,z+w),
-    ];
-    const left = rib(x1,r1,h1,w1), right = rib(x2,r2,h2,w2);
-    face(...left.slice().reverse(),mat);
-    face(...right,mat);
-    for (let j=0;j<4;j++) {
-      const k=(j+1)%4;
-      face(left[j],left[k],right[k],right[j],mat);
+    const cut=Math.min(.036,.16*(x2-x1),.31*Math.min(h1,h2,w1,w2));
+    const rib=(t,inset)=>{
+      const x=x1+(x2-x1)*t,r=r1+(r2-r1)*t;
+      const h=h1+(h2-h1)*t-inset,w=w1+(w2-w1)*t-inset,b=cut-.52*inset;
+      return [[-h+b,-w],[h-b,-w],[h,-w+b],[h,w-b],
+              [h-b,w],[-h+b,w],[-h,w-b],[-h,-w+b]]
+        .map(([y,d])=>polar(x,r+y,a,z+d));
+    };
+    const f=cut/(x2-x1);
+    const ribs=[rib(0,cut),rib(f,0),rib(1-f,0),rib(1,cut)];
+    for (const cap of [ribs[0].slice().reverse(),ribs[3]]) {
+      for(let j=1;j<7;j+=2)face(cap[0],cap[j],cap[j+1],cap[j+2],mat);
+    }
+    for(let i=1;i<4;i++) {
+      const l=ribs[i-1],r=ribs[i];
+      for(let j=0;j<8;j++) {
+        const k=(j+1)%8;
+        face(l[j],l[k],r[k],r[j],mat);
+      }
     }
   }
   function beam(a,x,r,l,h,w,mat,z=0) {
@@ -81,7 +93,7 @@ function flightMesh(state, rigged = false) {
       band(side*.68,r-.34,.075,.088,ivory);
       band(side*.68,r-.41,.045,.045,paint);
     }
-    moving=true;
+    rigTag=8;
     band(0,r-1.03,.095,.095,steel);
     band(0,r-1.11,.065,.044,light);
     for(let i=0;i<3;i++){
@@ -90,7 +102,7 @@ function flightMesh(state, rigged = false) {
       band(.16,r-1.13,.033,.08,light,a+.04,.26);
       for(let j=0;j<5;j++) beam(a+.036+j*.065,0,r-1.25,.25,.13,.048,steel);
     }
-    moving=false;
+    rigTag=0;
     for(let i=0;i<count;i++){
       const a=i*sector;
       band(0,r+.26,1.08,.29,i%3===0?paint:ivory,a+.04,sector-.08);
@@ -131,11 +143,11 @@ function flightMesh(state, rigged = false) {
       foil(a,-1.7,r,.12,.12,3.54,r,.38,.26,carbon);
       foil(a,-1.95,r,.08,.08,1.26,r,.28,.19,ivory);
       beam(a,2.48,r,2.46,.79,.52,steel);
-      moving=true;
+      rigTag=8;
       beam(a,3.78,r,.67,.59,.35,carbon);
       beam(a,4.07,r,.15,.68,.39,paint);
       beam(a,4.16,r,.045,.54,.24,light);
-      moving=false;
+      rigTag=0;
       for(let j=0;j<count;j++){
         const x=1.27+(j+.5)*2.36/count;
         beam(a,x,r,2.18/count,.84,.59,j===0||j===count-1?paint:ivory);
@@ -162,9 +174,9 @@ function flightMesh(state, rigged = false) {
     // Helix. A solar sail array with separated vanes and an exposed reactor.
     core(3.1,.58);
     const r=2.38+reach*1.77;
-    moving=true;
     for(let i=0;i<count;i++){
       const a=i*tau/count+.18;
+      rigTag=state.layout===40 ? 512+i*8 : 8;
       beam(a,.1,1.16,.22,1.18,.15,steel);
       foil(a,-1.35,.86,.07,.11,.56,r,.18,.18,ivory);
       foil(a,-.88,.96,.08,.09,.92,r,.21,.13,paint);
@@ -179,7 +191,7 @@ function flightMesh(state, rigged = false) {
       beam(a,2.99,r-.86,1.38,.064,.064,silver);
       beam(a,3.71,r-.86,.10,.079,.079,light);
     }
-    moving=false;
+    rigTag=0;
     band(-.06,1.26,.19,.15,paint);
     band(-.18,1.26,.033,.072,light);
     beam(0,-2.62,0,2.22,.19,.19,steel);
@@ -229,10 +241,9 @@ function flightMesh(state, rigged = false) {
   }
   // User primitives share the hull's local axes, lighting and depth buffer.
   // Apply non-uniform scale before computing the face normals.
-  moving = false;
   for (const [index,part] of (state.parts ?? []).entries()) {
     if (part.hidden || part.asset) continue;
-    partTag=16+index*8;
+    rigTag=16+index*8;
     const {x,y,z,w,h,d,mat} = part;
     const [a,b,c] = [part.rx,part.ry,part.rz].map(v => v*PI/180);
     transform = ([u,v,t]) => {
@@ -261,7 +272,7 @@ function flightMesh(state, rigged = false) {
     }
   }
   if (model===2) {
-    const hull=marathonMesh();
+    const hull=marathonMesh(split);
     const result=new Float32Array(hull.length+mesh.length);
     result.set(hull);
     result.set(mesh,hull.length);

@@ -31,7 +31,30 @@ const layouts = [
   "Дуэт 08",
   "Полевой комплект",
   "Суточный рацион",
+  null, null, // 29 and 30 are internal capsule modes.
+  "Потеря сигнала",
+  "Обратный прилив",
+  "Ложный след",
+  "Цветение",
+  "Поул-позиция",
+  "Город над городом",
+  "Линька",
+  "Чёрная ртуть",
+  "Снег идёт вверх",
+  "В разобранном виде",
+  "Слепая посадка",
+  "Томограмма",
+  "Слепое пятно",
+  "Петля памяти",
+  "Узлы тишины",
+  "Взвесь",
 ];
+const layoutIds = layouts.flatMap((name, i) => name ? [i] : []);
+const anomalyModels = {31:2, 32:3, 33:4, 34:5, 35:4, 36:3, 37:2, 38:5, 39:2, 40:5, 41:4, 42:3};
+const isAnomaly = layout => Object.hasOwn(anomalyModels, layout);
+const isSignal = layout => layout >= 35 && isAnomaly(layout);
+const isStudy = layout => layout >= 43 && layout <= 46;
+const supportsFleet = layout => layout <= 20 || isAnomaly(layout);
 const colors = {
   bg: "Фон",
   c1: "Акцент 1",
@@ -87,6 +110,11 @@ const ranges = {
   roll: ["Крен", -180, 180],
   spin: ["Автовращение, °/с", -30, 30],
   detail: ["Детализация корабля", 0, 100],
+  dirt: ["Грязь на модели", 0, 100],
+  markSeed: ["Вариант", 1, 9999],
+  markCount: ["Блоки", 1, 4],
+  markOpacity: ["Непрозрачность", 0, 100],
+  markSize: ["Масштаб надписей", 65, 135],
   x: ["Смещение по X", 0, 100],
   y: ["Смещение по Y", 0, 100],
   angle: ["Наклон", 0, 100],
@@ -181,7 +209,12 @@ const modelDefaults = {
   model: 0, equipment: 0, modelScale: 100, modelX: 0, modelY: 0,
   modules: 8, spread: 50, lamps: 65,
 };
+const markStyles = ["Смешанный", "Техпаспорт", "Карантин", "Телеметрия", "Грузовая бирка"];
+const surfaceDefaults = {
+  dirt:0, markings:false, markSeed:1, markStyle:0, markCount:2, markOpacity:87, markSize:100,
+};
 const base = {
+  ...surfaceDefaults,
   parts: [],
   ...modelDefaults,
   metal: 88,
@@ -221,6 +254,7 @@ const base = {
   randomInterval: 45,
 };
 const textureDefaults = {
+  ...surfaceDefaults,
   grain: base.grain,
   density: base.density,
   blur: base.blur,
@@ -233,7 +267,7 @@ const colorValues = (values) =>
   );
 const rgb = (hex) =>
   [1, 3, 5].map((index) => parseInt(hex.slice(index, index + 2), 16) / 255);
-const isShipLayout = (layout) => [16, 17, 20].includes(layout);
+const isShipLayout = (layout) => [16, 17, 20].includes(layout) || isAnomaly(layout);
 // Internal drawing and poster IDs. The capsule remains a single catalog item.
 const labLayouts = [29, 30];
 const capsulePalettes = [
@@ -246,17 +280,73 @@ function sceneId(settings) {
   return settings.layout === 24 && settings.capsuleMode
     ? labLayouts[settings.capsuleMode - 1] : settings.layout;
 }
-const isPackage = (layout) => [24, 25, 26, 28, ...labLayouts].includes(layout);
-const isObject = (layout) => (layout >= 21 && layout <= 23) || layout === 27;
+const isPackage = (layout) => [24, 25, 26, 28, 46, ...labLayouts].includes(layout);
+const isObject = (layout) => (layout >= 21 && layout <= 23) || layout === 27 || (layout>=43 && layout<=45);
 // Explicit model choices only affect backgrounds, never the product scenes.
 function flightModel({layout, model, parts}) {
-  if (layout > 20 || model === 1) return 0;
-  const hull = model || (isShipLayout(layout) ? 2 : 0);
+  if (!supportsFleet(layout) || model === 1) return 0;
+  const hull = model || anomalyModels[layout] || (isShipLayout(layout) ? 2 : 0);
   if (!hull || hull === 6) return parts?.some(p => !p.hidden) ? 6 : 0;
   return hull;
 }
 const canOrbit = (s) =>
   !!flightModel(s) || isObject(s.layout) || isPackage(s.layout);
+function encounter({id, palette, ...pose}) {
+  const series = isSignal(pose.layout) ? "Сигнал 02" : "Тау Кита";
+  return {
+    id, name:layouts[pose.layout], tag:series + "  /  " + modelNames[anomalyModels[pose.layout]],
+    settings:{
+      ...textureDefaults, ...modelDefaults, ...colorValues(palette),
+      x:50, y:50, zoom:50, angle:50, width:52, curve:50, spin:0, detail:92,
+      grain:22, lamps:86, animate:true, autoRandom:false, speed:20, ...pose,
+      dirt:58, markings:true, markSeed:pose.seed*79+pose.layout,
+    },
+  };
+}
+const signalPresets = [
+  {id:"pole", layout:35, palette:["#d3fa0e","#09090f","#282c33","#a3aaaf","#ff3910","#fffef1"],
+    yaw:0, pitch:87, roll:26, modules:5, spread:43, modelScale:69, grain:18, seed:44},
+  {id:"overcity", layout:36, palette:["#040815","#040818","#15223a","#3686d5","#ff2812","#cbe9ff"],
+    yaw:-48, pitch:12, roll:24, modules:8, spread:64, modelScale:61, grain:12, seed:43},
+  {id:"moult", layout:37, palette:["#10060b","#08050a","#621409","#ff6104","#ffe517","#fff8d9"],
+    yaw:-57, pitch:4, roll:-9, modelScale:103, modelX:-12, grain:24, seed:28},
+  {id:"quicksilver", layout:38, palette:["#100813","#06060a","#391134","#fe88b5","#ff1629","#fffdf1"],
+    yaw:-60, pitch:21, roll:-38, modules:5, spread:42, modelScale:67, grain:13, seed:31},
+  {id:"updraft", layout:39, palette:["#060911","#040711","#0e1e33","#184b62","#ff4709","#80ffdc"],
+    yaw:-18, pitch:-15, roll:-15, modelY:-26, modelX:-9, modelScale:75, grain:23, seed:64},
+  {id:"exploded", layout:40, palette:["#090947","#030312","#384cff","#839dff","#ff5514","#f6f7ee"],
+    yaw:-63, pitch:10, roll:-29, modules:6, spread:36, modelScale:62, grain:14, seed:16},
+  {id:"blind", layout:41, palette:["#120f20","#090818","#6c1947","#cc6087","#ff281c","#fff3d4"],
+    yaw:67, pitch:-11, roll:5, modules:6, spread:77, modelScale:91, modelY:-7, grain:20, seed:10},
+  {id:"tomogram", layout:42, palette:["#0b100f","#121a17","#254335","#5e9366","#b7ff21","#eeffcf"],
+    yaw:-35, pitch:-28, roll:-34, modules:9, spread:57, modelScale:78, grain:13, seed:72},
+].map(encounter);
+const studyPresets = [
+  {id:"blindspot", layout:43, palette:["#070609","#160e12","#a1aba4","#28272b","#ff2a0a","#fff5e3"],
+    yaw:20, pitch:18, roll:-15, opening:0, seed:36},
+  {id:"feedback", layout:44, palette:["#070715","#050517","#aeb8d1","#3940ff","#ff4411","#fffce9"],
+    yaw:8, pitch:4, roll:-6, opening:56, seed:55},
+  {id:"nodes", layout:45, palette:["#0b1115","#161a1c","#d2ff18","#32343a","#fa4115","#efffd9"],
+    yaw:5, pitch:4, roll:-38, opening:34, seed:63},
+  {id:"suspend", layout:46, palette:["#052c38","#131d31","#ff4215","#f9f8ec","#dafa23","#f7fffa"],
+    yaw:19, pitch:-14, roll:48, opening:62, seed:29},
+].map(({id,palette,...pose}) => ({
+  id,name:layouts[pose.layout],tag:"Сигнал 02  /  "+layouts[pose.layout-22],
+  settings:{...textureDefaults,...modelDefaults,...colorValues(palette),...pose,
+    angle:50,x:50,y:50,curve:50,width:50,zoom:50,spin:0,grain:24,gloss:40,relief:77,
+    metal:84,kinetic:pose.layout===44 || pose.layout===45,animate:true,autoRandom:false,speed:20,
+    dirt:53,markings:true,markSeed:pose.seed*79+pose.layout},
+}));
+const anomalyPresets = [
+  {id:"dropout", layout:31, palette:["#050910","#05080c","#284232","#374c3a","#ff4118","#b1ee19"],
+    yaw:-25, pitch:5, roll:9, modelY:-15, modelX:-5, modelScale:90, seed:24},
+  {id:"undertow", layout:32, palette:["#04050c","#030711","#1c244b","#394582","#ff4310","#fff9d6"],
+    yaw:-84, pitch:0, roll:-31, modelY:-12, modules:9, spread:73, modelScale:70, seed:72},
+  {id:"decoy", layout:33, palette:["#070915","#060711","#1724d8","#8e99ff","#ff4516","#fcfdf3"],
+    yaw:-12, pitch:64, roll:24, modules:5, spread:45, modelScale:74, seed:43},
+  {id:"bloom", layout:34, palette:["#080817","#2117a2","#534aff","#b5bfff","#c1ff18","#f6ffce"],
+    yaw:-67, pitch:12, roll:-15, modules:7, spread:61, modelScale:65, seed:65},
+].map(encounter);
 const fleetPresets = [
   {id: "meridian", palette: "Meridian", layout: 16, model: 3, yaw: -54, pitch: 13, roll: -21,
     modelScale: 97, modelX: 6, modelY: 16, modules: 9, spread: 68, seed: 48},
@@ -494,20 +584,21 @@ const classicPresets = [
     angle: base.angle,
   },
 }));
-const presets = [...fleetPresets, ...classicPresets.map(preset => ({
-  ...preset, settings: {...modelDefaults, ...preset.settings},
+const presets = [...signalPresets, ...studyPresets, ...anomalyPresets, ...fleetPresets, ...classicPresets.map(preset => ({
+  ...preset, settings: {...modelDefaults, ...surfaceDefaults, ...preset.settings},
 }))];
 const studioDefaults = {
   ...base,
   ...presets.find((p) => p.id === "black-sun").settings,
 };
 const storageKey = "prismatic-v1";
-const choicesByKey = {model: modelNames, equipment: equipmentNames, capsuleMode: capsuleModes};
+const choicesByKey = {model: modelNames, equipment: equipmentNames, capsuleMode: capsuleModes, markStyle:markStyles};
 
 function normalizeSettings(values) {
   const result = {};
-  if (labLayouts.includes(Number(values?.layout))) {
-    values = {...values, capsuleMode: Number(values.layout) - 28, layout: 24};
+  const layout = Math.round(Number(values?.layout));
+  if (labLayouts.includes(layout)) {
+    values = {...values, capsuleMode: layout - 28, layout: 24};
   }
   for (const [key, value] of Object.entries(values ?? {})) {
     if (!Object.prototype.hasOwnProperty.call(base, key)) continue;
@@ -596,14 +687,17 @@ function wallpaperConfig(settings, deformation = "", layers = "") {
     text: "Композиция",
     type: "combo",
     value: String(settings.layout),
-    options: layouts.map((label, index) => ({ label, value: String(index) })),
+    options: layoutIds.map(i => ({ label: layouts[i], value: String(i) })),
   });
+  const fleet = "(layout.value <= 20 || (layout.value >= 31 && layout.value <= 42))";
+  const autoBuild = Object.keys(anomalyModels).filter(id => anomalyModels[id] > 2)
+    .map(id => "layout.value == " + id).join(" || ");
   put("model", {
     text: "3D-модель на фоне", type: "combo", value: String(settings.model),
     options: modelNames.map((label, index) => ({label, value: String(index)})),
-    condition: "layout.value <= 20",
+    condition: fleet,
   });
-  const withShip = "layout.value <= 20 && (model.value >= 2 || (model.value == 0 && (layout.value == 16 || layout.value == 17 || layout.value == 20)))";
+  const withShip = fleet + " && (model.value >= 2 || (model.value == 0 && (layout.value == 16 || layout.value == 17 || layout.value == 20 || layout.value >= 31)))";
   put("equipment", {
     text: "Оборудование", type: "combo", value: String(settings.equipment),
     options: equipmentNames.map((label, index) => ({label, value: String(index)})),
@@ -628,9 +722,12 @@ function wallpaperConfig(settings, deformation = "", layers = "") {
       min,
       max,
       precision: 0,
-      ...(flight ? {condition: shape ? "layout.value <= 20 && model.value >= 3 && model.value <= 5" : withShip} : {}),
+      ...(flight ? {condition: shape ? fleet + " && ((model.value >= 3 && model.value <= 5) || (model.value == 0 && (" + autoBuild + ")))" : withShip} : {}),
     });
   }
+  put("markings", {text:"Маркировка", type:"bool", value:settings.markings});
+  put("markStyle",{text:"Тип маркировки",type:"combo",value:String(settings.markStyle),
+    options:markStyles.map((label,i)=>({label,value:String(i)}))});
   put("kinetic", {text:"Кинетика предметов", type:"bool", value:settings.kinetic});
   put("capsuleMode", {
     text: "Режим капсулы", type: "combo", value: String(settings.capsuleMode),

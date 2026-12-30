@@ -136,6 +136,7 @@ function labPoster(layout) {
 }
 
 function poster(layout) {
+  if (isStudy(layout)) return [];
   if (labLayouts.includes(layout)) return labPoster(layout);
   if (isPackage(layout)) return vitaPoster(layout);
   const i = layout >= 21 ? layout - 14 : layout - 13;
@@ -268,7 +269,153 @@ function drawSymbol(c, kind) {
   return [100, height];
 }
 
-function createGraphics(canvas, wallpaper, fixedLayers) {
+// Match the equipment to its markings. Use a private, repeatable random
+// sequence so redraws, PNG export and standalone playback agree exactly.
+function drawMarkings(c,w,h,s) {
+  if(!s.markings || !s.markOpacity) return;
+  let seed=(s.markSeed*2654435761 + s.layout*2129)>>>0;
+  function roll(n) {
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0;
+    return Math.floor((seed/4294967296)*n);
+  }
+  const pick=a=>a[roll(a.length)];
+  const pad=(n,d=2)=>String(n).padStart(d,"0");
+  const [id,title,warning,reading]=([
+    ["RX","DROPOUT","LINK LOST","PACKET LOSS"],
+    ["GT","UNDERTOW","GATE OPEN","ECHO DELAY"],
+    ["ID","DECOY","FALSE ID","DUPLICATE"],
+    ["SP","BLOOM","BIOHAZARD","SPORE COUNT"],
+    ["K7","POLE","STAND CLEAR","THRUST"],
+    ["UT","INVERSE","NO ENTRY","ALTITUDE"],
+    ["CR","MOULT","SEAL BROKEN","CORE TEMP"],
+    ["HG","MERCURY","TOXIC","DENSITY"],
+    ["WX","UPDRAFT","WHITEOUT","WIND SPEED"],
+    ["HX","HELIX","KEEP CLEAR","ROTOR RATE"],
+    ["LD","DESCENT","NO VISUAL","CLEARANCE"],
+    ["XR","X-RAY","EXPOSURE","SCAN DEPTH"],
+    ["IR","OPTIC","TRACKING","PUPIL LOCK"],
+    ["MX","REWIND","DO NOT ERASE","TAPE SPEED"],
+    ["AC","NODES","HIGH SPL","FREQUENCY"],
+    ["VT","SUSPEND","CONTAMINATED","FLUID LEVEL"],
+  ])[s.layout-31] || ["PR","PRISMATIC","RESTRICTED","SIGNAL"];
+  const style=s.markStyle || 1+roll(4);
+  const number=pad(roll(99)+1), lot=pad(roll(100000),5);
+  const sector=pick(["A","B","C","D","E","F","X","V"]);
+  const serial=id+"-"+sector+number+" / "+lot;
+  const accent=pick(["#d5ff19","#ff5427","#57ffcd","#fcff4c","#ff6c38"]);
+  const white="#f2f4e9", black="#0b0d12";
+  const tint=s.monochrome ? "#cccccc" : accent;
+  const unit=Math.min(Math.min(w,h)/1000*s.markSize/100*(w<h?1.38:1),w/660,h/590);
+  const width=224, height=76;
+  const margin=Math.min(w,h)*.044;
+  const start=roll(4);
+  const corners=[start,start^3,start^1,start^2];
+  const rect=(x,y,w,h,ink=white)=>{
+    c.fillStyle=ink;
+    c.fillRect(x,y,w,h);
+  };
+  function text(str,x,y,px,ink=white,bold=false,max=width-x){
+    c.fillStyle=ink;
+    c.font=bold?'900 '+px+'px "Arial Black",Arial,sans-serif':'bold '+px+'px Consolas,monospace';
+    c.fillText(str,x,y,max);
+  }
+  function barcode(x,y,w,h,ink){
+    for(let i=0;i<w-1;){
+      const size=1+roll(4);
+      rect(x+i,y,Math.min(w-i,size),h,ink);
+      i+=size+1+roll(3);
+    }
+  }
+  function chevrons(x,y,n,ink){
+    c.save();
+    c.translate(x+5,y);
+    c.transform(1,0,-.44,1,0,0);
+    for(let i=0;i<n;i++)rect(i*9,0,5,11,ink);
+    c.restore();
+  }
+  function emblem() {
+    c.save();
+    rect(0,0,42,42,tint);
+    c.translate(21,21);
+    c.fillStyle=black;
+    if(style===2){
+      c.beginPath(); c.moveTo(0,-16); c.lineTo(17,13); c.lineTo(-17,13); c.fill();
+      rect(-1.7,-6,3.4,9,tint); rect(-1.7,6,3.4,3.4,tint);
+    }else if(style===3){
+      for(let i=-3;i<=3;i++){
+        const d=i===0?15:3+roll(10);
+        rect(4*i-1.3,-d,2.6,2*d,black);
+      }
+    }else if(style===1){
+      for(let i=0;i<3;i++){
+        c.rotate(Math.PI*2/3);
+        rect(-3,-16,9,13,black);
+      }
+    }else{
+      rect(-13,-12,26,24,black);
+      for(let i=0;i<3;i++)rect(-10+i*7,-8,3,16,tint);
+    }
+    c.restore();
+  }
+  c.save();
+  c.textBaseline="alphabetic";
+  c.textAlign="left";
+  c.globalAlpha=s.markOpacity/100;
+  c.shadowColor="rgba(0,0,0,.68)";
+  c.shadowBlur=2*unit;
+  c.shadowOffsetY=unit;
+  for(let i=0;i<s.markCount;i++){
+    const side=corners[i];
+    c.save();
+    c.translate(side&1?w-margin-width*unit:margin,side&2?h-margin-height*unit:margin);
+    c.scale(unit,unit);
+    if(i===0){
+      const top=[null,"FIELD EQUIPMENT", "HAZARD   /   "+sector+number, "TELEMETRY   "+id, "FREIGHT  /  "+sector];
+      const name=[null,title,warning,reading,id+"–"+number+"."+sector];
+      emblem();
+      text(top[style],52,10,13,white);
+      text(name[style],50,41,30,white,true,174);
+      rect(0,52,width,1.6);
+      text(serial,0,71,15);
+      chevrons(width-45,60,5,tint);
+    }else if(i===1){
+      const kind=style===4 ? 0 : style===3 ? 2 : roll(3);
+      if(kind===0){
+        barcode(33,8,157,31,white);
+        rect(0,8,22,31,tint);
+        rect(201,8,23,31,tint);
+        text("LOT   "+lot+"   /   "+id+number,0,61,16);
+      }else if(kind===1){
+        rect(0,9,86,46,tint);
+        c.shadowColor="transparent";
+        text(number,7,48,44,black,true,71);
+        c.shadowColor="#000a";
+        text("SECTOR  "+sector,97,23,16);
+        text("TAU CETI  IV",97,44,14);
+        chevrons(97,54,10,white);
+      }else{
+        text("CH  "+number+"    /    "+id,0,15,16);
+        for(let j=0;j<44;j++){
+          const amp=roll(28)+5;
+          rect(j*5,54-amp,3.2,amp,j>32?tint:white);
+        }
+        text(pick(["RELAY","ARRAY","PORT","LINK"])+"    "+sector+"."+lot,0,73,14);
+      }
+    }else if(i===2){
+      text("TC.IV  /  "+sector+number,0,24,17,white,true);
+      text(pick(["REMOTE ONLY","OFF GRID","NO RETURN","UNVERIFIED"]),0,47,15,tint);
+      for(let j=0;j<42;j++) rect(j*5,56,1.6,j%5===0?15:6);
+    }else{
+      chevrons(0,3,8,tint);
+      text("R"+number+"   "+lot+"  "+id,0,37,17);
+      text("FIELD TEST   "+sector+" / "+pad(roll(9)+1),0,59,15);
+    }
+    c.restore();
+  }
+  c.restore();
+}
+
+function createGraphics(canvas, wallpaper, fixedLayers, currentState=()=>state) {
   const storage = "prismatic-graphics-v1";
   const initial = () => fixedLayers ??
     [13, 14, 15, 16, 17, 18, 19, 21, 22, 23, ...vitaLayouts, ...labLayouts].flatMap(poster);
@@ -286,7 +433,7 @@ function createGraphics(canvas, wallpaper, fixedLayers) {
   const history = [],
     future = [];
   const belongs = (l,id) => (l.scope == null || l.scope === id) && (l.only == null || l.only === id);
-  const visible = l => !l.hidden && belongs(l,sceneId(state));
+  const visible = l => !l.hidden && belongs(l,sceneId(currentState()));
   const hasLabels = () =>
     layers.some((l) => l.scope === sceneId(state) && !l.hidden);
   const serialize = () => JSON.stringify(layers);
@@ -398,6 +545,7 @@ function createGraphics(canvas, wallpaper, fixedLayers) {
   }
 
   function draw(c, w, h, interactive = false) {
+    const state=currentState();
     const now = new Date();
     const demo = !wallpaper && typeof window.wallpaperRegisterAudioListener !== "function";
     let interval = Infinity;
@@ -407,6 +555,7 @@ function createGraphics(canvas, wallpaper, fixedLayers) {
       hits = [];
       handle = null;
     }
+    drawMarkings(c,w,h,state);
     for (const l of shortcuts.length ? layers.concat(shortcuts) : layers) {
       if (!visible(l)) continue;
       c.save();
@@ -517,7 +666,7 @@ function createGraphics(canvas, wallpaper, fixedLayers) {
     draw(c, w, h, true);
   }
   function composite(source) {
-    if (!shortcuts.length && !layers.some(visible)) return source;
+    if (!currentState().markings && !shortcuts.length && !layers.some(visible)) return source;
     const out = document.createElement("canvas");
     out.width = source.width;
     out.height = source.height;
@@ -536,6 +685,7 @@ function createGraphics(canvas, wallpaper, fixedLayers) {
     y: ["Позиция Y", 0, 100],
   };
   function refresh() {
+    const state=currentState();
     if (lastLayout !== sceneId(state)) {
       lastLayout = sceneId(state);
       if (selected && !visible(selected)) selected = null;
@@ -556,7 +706,7 @@ function createGraphics(canvas, wallpaper, fixedLayers) {
     $("typeProps").hidden = l?.kind !== "text";
     $("layerActions").hidden = painting;
     $("posterControls").hidden =
-      sceneId(state) < 13 || sceneId(state) === 20 || sceneId(state) === 27;
+      sceneId(state) < 13 || sceneId(state) === 20 || sceneId(state) === 27 || isAnomaly(state.layout) || isStudy(state.layout);
     $("toggleLabels").textContent = hasLabels()
       ? "Скрыть разметку"
       : "Показать разметку";

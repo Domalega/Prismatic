@@ -306,7 +306,7 @@ function createPackPass(gl, compile, target, modelTarget) {
    varying vec2 uv;
    uniform sampler2D label;
    uniform vec3 tint;
-   uniform float printed,ridges,finish;
+   uniform float printed,ridges,finish,submerged;
    uniform sampler2D shadowMap;
    uniform vec3 filling;
    ` + plasticGLSL + `
@@ -411,6 +411,10 @@ function createPackPass(gl, compile, target, modelTarget) {
        vec3 metal=brushedAlloy(n,viewPos,normalize(T+vec3(.00001)),brush,light);
        c=mix(c,metal*(.56+.26*vis+.18*d)*seam*(1.-.26*groove),uMetal*abs(alloy));
      }
+     c=weathered(c,P,1.-seam*(1.-.6*groove),d*vis,abs(alloy));
+     if(submerged>0.){
+       c+=vec3(.09,.89,.73)*pow(max(0.,1.-abs(n.z)),3.)*.57;
+     }
      gl_FragColor=vec4(c,1.);
    }`,
   );
@@ -436,7 +440,7 @@ function createPackPass(gl, compile, target, modelTarget) {
       "printed",
       "ridges",
       "light",
-      "finish", "alloy", "uMetal",
+      "finish", "alloy", "uMetal", "uDirt", "submerged",
       "filling", "shadowPass", "shadowMap", "uPlastic",
       "label",
     ].map((k) => [k, gl.getUniformLocation(program, k)]),
@@ -697,6 +701,8 @@ function createPackPass(gl, compile, target, modelTarget) {
     gl.useProgram(program);
     gl.uniform1f(uniforms.crop, crop);
     gl.uniform1f(uniforms.uMetal, state.metal / 100);
+    gl.uniform1f(uniforms.uDirt, state.dirt / 100);
+    gl.uniform1f(uniforms.submerged, state.submerged ? 1 : 0);
     gl.uniform2f(uniforms.uPlastic, state.gloss / 100, state.relief / 100);
     for (const a of attrs) gl.enableVertexAttribArray(a);
     gl.activeTexture(gl.TEXTURE4);

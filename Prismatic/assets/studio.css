@@ -623,6 +623,11 @@ input[type="range"]::-moz-range-thumb {
 #layerList {
   min-width: 0;
 }
+.layer-modes { margin-bottom: 16px; }
+#markPanel .wide { margin-top: 12px; }
+#markSliders { margin-block: 16px; }
+#markSeed { width:82px; border:1px solid var(--border-strong); border-radius:6px; padding:6px 8px;
+  background:var(--field); color:var(--accent); font:bold 14px Consolas, monospace; }
 #symbols {
   display: grid;
   grid-template-columns: repeat(6, 1fr);

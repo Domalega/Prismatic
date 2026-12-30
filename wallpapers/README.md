@@ -2,6 +2,60 @@
 
 Скачайте ZIP нужной сцены и распакуйте папку из него в `wallpaper_engine/projects/myprojects/`. Для редактирования откройте ZIP через **Каталог → Открыть** в Prismatic.
 
+## [Сигнал 02 · Смотреть в движении](../index.html#show/series)
+
+В просмотрщике нажмите **← / →** для выбора сцены, **пробел** для паузы и **F** для полноэкранного режима. Название в таблице ведёт к ZIP, кадр открывается в Full HD.
+
+| [01 · Поул-позиция](pole.zip) | [02 · Город над городом](overcity.zip) |
+| --- | --- |
+| [![Поул-позиция](../Prismatic/assets/presets/pole.jpg)](pole.jpg) | [![Город над городом](../Prismatic/assets/presets/overcity.jpg)](overcity.jpg) |
+| **[03 · Линька](moult.zip)** | **[04 · Чёрная ртуть](quicksilver.zip)** |
+| [![Линька](../Prismatic/assets/presets/moult.jpg)](moult.jpg) | [![Чёрная ртуть](../Prismatic/assets/presets/quicksilver.jpg)](quicksilver.jpg) |
+| **[05 · Снег идёт вверх](updraft.zip)** | **[06 · В разобранном виде](exploded.zip)** |
+| [![Снег идёт вверх](../Prismatic/assets/presets/updraft.jpg)](updraft.jpg) | [![В разобранном виде](../Prismatic/assets/presets/exploded.jpg)](exploded.jpg) |
+| **[07 · Слепая посадка](blind.zip)** | **[08 · Томограмма](tomogram.zip)** |
+| [![Слепая посадка](../Prismatic/assets/presets/blind.jpg)](blind.jpg) | [![Томограмма](../Prismatic/assets/presets/tomogram.jpg)](tomogram.jpg) |
+| **[09 · Слепое пятно](blindspot.zip)** | **[10 · Петля памяти](feedback.zip)** |
+| [![Слепое пятно](../Prismatic/assets/presets/blindspot.jpg)](blindspot.jpg) | [![Петля памяти](../Prismatic/assets/presets/feedback.jpg)](feedback.jpg) |
+| **[11 · Узлы тишины](nodes.zip)** | **[12 · Взвесь](suspend.zip)** |
+| [![Узлы тишины](../Prismatic/assets/presets/nodes.jpg)](nodes.jpg) | [![Взвесь](../Prismatic/assets/presets/suspend.jpg)](suspend.jpg) |
+
+## [Тау Кита · Смотреть в движении](../index.html#show/tau)
+
+Каждая сцена открывается в редакторе через **Каталог → Тау Кита**. Нажмите на название, чтобы скачать ZIP, или на кадр, чтобы посмотреть его в полном размере.
+
+| [Потеря сигнала](dropout.zip) | [Обратный прилив](undertow.zip) |
+| --- | --- |
+| [![Марафон](../Prismatic/assets/presets/dropout.jpg)](dropout.jpg) | [![Меридиан](../Prismatic/assets/presets/undertow.jpg)](undertow.jpg) |
+| **[Ложный след](decoy.zip)** | **[Цветение](bloom.zip)** |
+| [![Сапсан](../Prismatic/assets/presets/decoy.jpg)](decoy.jpg) | [![Спираль](../Prismatic/assets/presets/bloom.jpg)](bloom.jpg) |
+
+## [Prismatic · Перигей](perigee.zip)
+
+[![Перигей](../Prismatic/assets/presets/perigee.jpg)](perigee.jpg)
+
+## [Prismatic · UESC Marathon](marathon.zip)
+
+[![UESC Marathon](../Prismatic/assets/presets/marathon.jpg)](marathon.jpg)
+
+## [Prismatic · Ретранслятор](relay.zip)
+
+Кабели пересекают ущелье и сходятся у башни на фоне кислотного неба.
+
+[![Prismatic · Ретранслятор](relay.jpg)](relay.jpg)
+
+## [Prismatic · Над маяком](transit.zip)
+
+Маяк со смотровой площадкой и сигнальными огнями на горном хребте.
+
+[![Prismatic · Над маяком](transit.jpg)](transit.jpg)
+
+## [Prismatic · Цитадель](citadel.zip)
+
+Ряды башен уходят в светлый туман. Над ними поднимается красный диск.
+
+[![Prismatic · Цитадель](citadel.jpg)](citadel.jpg)
+
 ## [Prismatic · Меридиан](meridian.zip)
 
 Орбитальная станция с вращающимся кольцом проходит над горным хребтом. На горизонте горит одинокий маяк.

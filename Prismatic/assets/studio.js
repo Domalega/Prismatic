@@ -1,6 +1,7 @@
 "use strict";
 
 const sliderHints = {
+  dirt: "Пыль, потёки и сколы на поверхности модели. Ноль полностью отключает загрязнение.",
   density:
     "Меняет размер и плотность зерна. Работает при включённой зернистости.",
   grain:
@@ -63,10 +64,10 @@ function syncStudio(settings) {
   $("fly").hidden = !ship;
   $("fly").textContent = settings.animate ? "Пауза" : "Полёт";
   $("fly").setAttribute("aria-pressed",settings.animate);
-  $("fleetOptions").hidden = settings.layout > 20;
+  $("fleetOptions").hidden = !supportsFleet(settings.layout);
   $("hullControls").hidden = ship < 3 || ship===6;
   $("hullActions").hidden = $("hullControls").hidden;
-  $("editParts").hidden = settings.layout>20;
+  $("editParts").hidden = !supportsFleet(settings.layout);
   $("cameraGroup").hidden = !orbitable;
   $("placementControls").hidden = !ship;
   $("fleetHint").hidden = !ship;
@@ -74,12 +75,17 @@ function syncStudio(settings) {
   $("saveShip").textContent=settings.parts.some(p=>p.asset&&!p.hidden)?"Сохранить сборку GLB":"Сохранить модель GLB";
   $("shipHint").hidden = !orbitable;
   art.style.cursor = orbitEnabled() ? "grab" : "";
-  $("orbitLink").textContent = ship ? "Настроить 3D · " + modelNames[ship]
+  $("orbitLink").textContent = ship ? "Настроить 3D" : orbitable ? "Ракурс" : "+ Модель";
+  $("orbitLink").title = ship ? "Настроить 3D · " + modelNames[ship]
     : orbitable ? "Ракурс и вращение · " + layouts[settings.layout] : "+ Добавить 3D-модель";
   $("detail").parentNode.hidden = !ship;
+  $("dirt").parentNode.hidden = !orbitable;
+  $("markings").checked = settings.markings;
+  $("markStyle").value = settings.markStyle;
+  $("markSettings").hidden = !settings.markings;
   const pack = isPackage(settings.layout);
   for (const id of ["gloss","relief","metal"]) $(id).parentNode.hidden = !pack && !isObject(settings.layout);
-  const motion = motionNames[settings.layout];
+  const motion = motionNames[isStudy(settings.layout) ? settings.layout-22 : settings.layout];
   $("kineticRow").hidden = !motion;
   $("kinetic").checked = settings.kinetic;
   if (motion) {
@@ -109,7 +115,10 @@ function syncStudio(settings) {
     $(id).parentNode.hidden = !orbitable;
   for (const id of ["animate", "autoRandom", "monochrome"])
     $(id).checked = settings[id];
-  for (const id of Object.keys(ranges)) syncSlider(id, settings[id]);
+  for (const id of Object.keys(ranges)) {
+    if (id==="markSeed") $(id).value=settings[id];
+    else syncSlider(id, settings[id]);
+  }
   $("grain").setAttribute("aria-description", sliderHints.grain);
   $("density").setAttribute("aria-description", sliderHints.density);
   for (const key of Object.keys(colors)) {
@@ -149,7 +158,7 @@ function setupTabs() {
       $("wallName").value=$("compositionName").textContent;
       $("exportPanel").scrollTop=0;
     }
-    graphics.edit(selected.id === "layersTab");
+    graphics.edit(selected.id === "layersTab" && $("markPanel").hidden);
     for (const tab of tabs) {
       const active = tab === selected;
       tab.tabIndex = tab===previous ? 0 : -1;
@@ -180,14 +189,7 @@ function setupTabs() {
 
 function setupPresets() {
   const list = $("presets");
-  const categories = [
-    ["Космос", (p) => !!flightModel(p.settings)],
-    ["Упаковка", (p) => isPackage(p.settings.layout)],
-    ["Предметы", (p) => isObject(p.settings.layout)],
-    ["Пейзажи", (p) => !flightModel(p.settings) && [13, 18, 19].includes(p.settings.layout)],
-    ["Графика", (p) => [14, 15].includes(p.settings.layout)],
-    ["Абстракция", (p) => p.settings.layout <= 12],
-  ];
+  const categories = catalogGroups.map(({name,items})=>[name,items]);
   const mine="Мои сцены", storeKey="prismatic-scenes-v1";
   let saved=[];
   try {
@@ -205,6 +207,7 @@ function setupPresets() {
       for (const item of group.querySelectorAll("[data-search]")) {
         const style=item.dataset.style;
         const include = category==="Все" || category===style ||
+          category===item.dataset.family ||
           (category==="Marathon" && style!=="Абстракция" && style!==mine);
         item.hidden=!include || !searchText(item.dataset.search).includes(query);
         if(!item.hidden) {
@@ -246,7 +249,7 @@ function setupPresets() {
     time=next.time??0;
     if(next.layers) graphics.restore(next.layers,sceneId(next.settings));
     if(next.warp) brush.restore(next.warp); else brush.clear();
-    updateSettings({parts:[],...next.settings});
+    updateSettings({parts:[],...surfaceDefaults,...next.settings});
     releaseUnusedModels(state.parts);
     orbit=next.orbit??0;
     return true;
@@ -328,8 +331,7 @@ function setupPresets() {
     if(switchScene({settings:{...base,...colorValues(palettes.Deimos),layout:20,
       model:6,grain:6,yaw:-24,pitch:16}})) $("partsTab").click();
   };
-  for (const [style, filter] of categories) {
-    const items = presets.filter(filter);
+  for (const [style, items] of categories) {
     const heading = document.createElement("h3");
     heading.className = "style-heading";
     heading.dataset.style = style;
@@ -344,7 +346,10 @@ function setupPresets() {
       card.className = "preset-card";
       card.dataset.preset = id;
       card.dataset.style = style;
-      card.dataset.search=[name,tag,style,id,layouts[settings.layout],modelNames[flightModel(settings)]].join(" ");
+      card.dataset.family=isAnomaly(settings.layout) ? "Космос" : isStudy(settings.layout)
+        ? (isObject(settings.layout) ? "Предметы" : "Упаковка") : style;
+      card.dataset.search=[name,tag,style,id,layouts[settings.layout],modelNames[flightModel(settings)],
+        card.dataset.family, isAnomaly(settings.layout)||isStudy(settings.layout) ? "Marathon" : ""].join(" ");
       const image = new Image();
       image.src = "Prismatic/assets/presets/" + id + ".jpg";
       image.alt = "";
@@ -362,6 +367,7 @@ function setupPresets() {
     }
   }
   renderSaved();
+  return switchScene;
 }
 
 let statusTimer;
@@ -533,6 +539,8 @@ function setupOrbit() {
   $("fly").onclick = () => updateSettings({animate: !state.animate});
   function defaultView(model) {
     if (model===6) return {yaw:-24,pitch:16,roll:0};
+    if (anomalyModels[state.layout] === model)
+      return presets.find(p => p.settings.layout === state.layout).settings;
     if (model > 2) return fleetPresets.find(p => p.settings.model === model).settings;
     if (cameraPreset && model === flightModel(cameraPreset) && canOrbit(cameraPreset))
       return cameraPreset;
@@ -643,11 +651,11 @@ function setupStudio() {
   workbench=createWorkbench();
   setupOrbit();
   setupTabs();
-  setupPresets();
+  const openScene=setupPresets();
   $("presetsTab").click();
   setupExport();
   setupPreview();
-  layouts.forEach((name, index) => $("layout").add(new Option(name, index)));
+  layoutIds.forEach(i => $("layout").add(new Option(layouts[i], i)));
   $("layout").addEventListener("change", (event) => {
     sceneTitle="";
     updateSettings({ layout: event.target.value });
@@ -666,7 +674,8 @@ function setupStudio() {
       "zoom",
       "seed",
     ],
-    textureControls: ["gloss", "relief", "metal", "density", "grain", "brightness", "blur"],
+    textureControls: ["dirt", "gloss", "relief", "metal", "density", "grain", "brightness", "blur"],
+    markSliders: ["markCount","markSize","markOpacity"],
     animationControls: ["speed", "fps"],
     autoControls: ["randomInterval"],
   })) {
@@ -678,6 +687,21 @@ function setupStudio() {
       );
   }
 
+  markStyles.forEach((name,i)=>$("markStyle").add(new Option(name,i)));
+  $("markings").onchange = e=>updateSettings({markings:e.target.checked});
+  $("markStyle").onchange = e=>updateSettings({markStyle:e.target.value});
+  $("markSeed").onchange = e=>updateSettings({markSeed:e.target.value || state.markSeed});
+  $("markSeed").onkeydown = e=>{ if(e.key==="Enter") e.target.blur(); };
+  $("shuffleMarks").onclick = shuffleMarkings;
+  function layerMode(mark) {
+    $("manualLayers").hidden=mark;
+    $("markPanel").hidden=!mark;
+    $("manualTab").setAttribute("aria-pressed",!mark);
+    $("markTab").setAttribute("aria-pressed",mark);
+    graphics.edit(!mark);
+  }
+  $("manualTab").onclick=()=>layerMode(false);
+  $("markTab").onclick=()=>layerMode(true);
   const palette = $("palettes");
   const custom = new Option("Своя палитра", "");
   custom.disabled = true;
@@ -710,6 +734,7 @@ function setupStudio() {
   $("randomAll").addEventListener("click", randomComposition);
   $("reset").addEventListener("click", resetStudio);
   syncStudio(state);
+  return openScene;
 }
 
 // Preserve flat normals and separate PBR materials for offline inspection.

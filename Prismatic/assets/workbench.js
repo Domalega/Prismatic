@@ -4,7 +4,7 @@
 // so the open center of a ring remains available for selecting another part.
 function partPicker(event,forced=-1) {
   const s = viewSettings(), w = art.clientWidth, h = art.clientHeight;
-  const {span,wide,framing,yaw,pitch,roll} = flightView(w,h,time,s);
+  const {span,cx,cy,framing,yaw,pitch,roll} = flightView(w,h,time,s);
   const {cos,sin} = Math;
   const short = Math.min(w,h), zoom = .65+.007*s.zoom;
   const angle = (s.angle/100-.5)*1.8;
@@ -13,8 +13,6 @@ function partPicker(event,forced=-1) {
   const [mx,my] = brush.warpPoint(event.clientX/w,event.clientY/h);
   const [u,v] = rotate((mx-.5)*w-h*(s.x-50)*.008,
     (my-.5)*h-h*(s.y-50)*.007,angle);
-  const cx = [16,17].includes(s.layout) ? .133*wide : 0;
-  const cy = s.layout===20 ? span*.022 : .013*sin(time*.4)-(s.layout===16?.111:0);
   const px = (u-zoom*(short*cx+w*s.modelX/200))/scale;
   const py = -(v-zoom*(short*cy+h*s.modelY/200))/scale;
   function project(x,y,z) {
@@ -107,7 +105,7 @@ function createWorkbench() {
   async function importFiles(files,replace=-1) {
     if(!files.length || $("importModels").disabled) return;
     $("partsTab").click();
-    if(state.layout>20) return notify("Сначала выберите фон или откройте пустую сцену во вкладке 3D.");
+    if(!supportsFleet(state.layout)) return notify("Сначала выберите фон или откройте пустую сцену во вкладке 3D.");
     if(replace<0 && files.length+state.parts.length>partLimit) return notify("Максимум 48 объектов в сцене");
     $("importModels").disabled=$("insertShip").disabled=$("replaceModel").disabled=true;
     const initial=state.parts, layout=state.layout;
@@ -193,8 +191,8 @@ function createWorkbench() {
   function sync() {
     dirty=true;
     const parts=state.parts;
-    $("partsUnavailable").hidden=state.layout<=20;
-    $("workbench").hidden=state.layout>20;
+    $("partsUnavailable").hidden=supportsFleet(state.layout);
+    $("workbench").hidden=!supportsFleet(state.layout);
     if(!parts[selected]) selected=parts.length-1;
     const current=parts[selected];
     $("replaceModel").hidden=!current?.asset;

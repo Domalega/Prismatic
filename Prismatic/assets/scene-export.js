@@ -93,9 +93,12 @@ async function readSceneFile(file) {
 function sceneProject(title,settings) {
   const properties={};
   const controls=["animate","speed","brightness","fps"];
-  if(canOrbit(settings)) controls.splice(2,0,"spin");
+  if(canOrbit(settings)) controls.splice(2,0,"spin","dirt");
+  if(isAnomaly(settings.layout) || isStudy(settings.layout) || settings.markings)
+    controls.push("markings","markSeed","markCount","markSize","markOpacity");
   controls.forEach((key,order)=>{
-    if(key==="animate") properties[key]={type:"bool",text:"Анимация",value:settings.animate,order};
+    if(key==="animate" || key==="markings")
+      properties[key]={type:"bool",text:key==="animate"?"Анимация":"Маркировка",value:settings[key],order};
     else {
       const [text,min,max]=ranges[key];
       properties[key]={type:"slider",text,value:settings[key],min,max,precision:0,order};
@@ -118,6 +121,7 @@ async function playScene() {
         if(control.type==="bool") state[key]=value===true || value===1 || value==="true";
         else if(Number.isFinite(+value)) state[key]=Math.max(control.min,Math.min(control.max,+value));
       }
+      graphics.refresh();
       dirty=true;
     },
     applyGeneralProperties(values) {
@@ -150,24 +154,34 @@ async function playScene() {
 // Serialize trusted renderer functions and data separately. User text is always
 // JSON in an external script, never interpolated into markup or function bodies.
 function sceneScript(project,scene) {
+  const {settings:state,time,orbit}=scene;
   const values={project,state:scene.settings,warp:scene.warp,layers:scene.layers,
-    colors,fonts,widgetNames,layerNames,labLayouts,vertex,fragment,blurFragment};
-  const functions={$,rgb,sceneId,isShipLayout,isObject,isPackage,flightModel,canOrbit,
-    createRenderer,createGraphics,createBrush,makeLayer,widgetProperties,drawWidget,
-    liveCaption,drawSymbol,animatedPart,viewSettings,frame,showRenderError,playScene};
+    colors,fonts,widgetNames,layerNames,labLayouts,anomalyModels,vertex,blurFragment};
+  const layout=scene.settings.layout;
+  if(isStudy(layout)) values.studyFragments={[layout]:studyFragments[layout]};
+  else if(isSignal(layout)) values.signalFragments={[layout]:signalFragments[layout]};
+  else if(isAnomaly(layout)) values.anomalyFragment=anomalyFragment;
+  else values.fragment=fragment;
+  const functions={$,rgb,sceneId,isAnomaly,isSignal,isStudy,supportsFleet,isShipLayout,isObject,isPackage,flightModel,canOrbit,
+    createRenderer,hasScenery,createGraphics,createBrush,makeLayer,widgetProperties,drawWidget,
+    liveCaption,drawSymbol,drawMarkings,animatedPart,viewSettings,frame,showRenderError,playScene};
+  if(hasScenery(layout)) Object.assign(functions,{createScenery,sceneryMesh});
   if(scene.assets) {
     values.modelFiles=scene.assets;
     Object.assign(functions,{createModelDrawer,modelTransform,modelBytes,checkModelBudget,prepareAsset,unpackAssets});
   }
+  if(isSignal(layout)) functions.flightView=flightView;
   if(flightModel(state)) {
-    Object.assign(functions,{flightMesh,flightView,createShipPass});
+    values.wearGLSL=wearGLSL;
+    Object.assign(functions,{flightMesh,flightView,flightLights,createShipPass});
     if(flightModel(state)===2) functions.marathonMesh=marathonMesh;
   }
   if(isPackage(state.layout)) {
     Object.assign(functions,{packLabel,packSurface,createPackPass});
-    Object.assign(values,{packFragment,plasticGLSL});
+    values.plasticGLSL=plasticGLSL;
+    if(!isStudy(layout)) values.packFragment=packFragment;
   }
-  if(isObject(state.layout)) values.objectFragment=objectFragment;
+  if(isObject(layout) && !isStudy(layout)) values.objectFragment=objectFragment;
   const data=Object.entries(values).map(([name,value])=>"const "+name+"="+JSON.stringify(value)+";");
   const code=Object.entries(functions).map(([name,fn])=>"const "+name+"="+fn.toString()+";");
   return ['"use strict";',...data,...code,
@@ -181,7 +195,8 @@ function sceneScript(project,scene) {
     'playScene().catch(error=>showRenderError(error.message));'].join("\n");
 }
 
-function wallpaperArchive(title) {
+function wallpaperArchive(title,source={state,time,orbit,brush,graphics}) {
+  const {state,time,orbit,brush,graphics}=source;
   const project=sceneProject(title,state);
   const scene={format:"prismatic-scene-v1",name:title,time,orbit,warp:brush.serialize(),
     layers:graphics.sceneLayers(),settings:{...state,autoRandom:false,
@@ -193,7 +208,7 @@ function wallpaperArchive(title) {
   preview.height=Math.max(1,Math.round(960/Math.max(1,ratio)));
   const exporter=createRenderer(preview,brush);
   try {
-    exporter.draw(preview.width,preview.height,time,viewSettings());
+    exporter.draw(preview.width,preview.height,time,viewSettings(state,time,orbit));
     const jpg=graphics.composite(preview).toDataURL("image/jpeg",.92);
     const folder="Prismatic - "+title.replace(/[\\/:*?"<>|\x00-\x1f]/g,"-").replace(/[. ]+$/,"");
     const html='<!doctype html><html lang="ru"><meta charset="utf-8">'+

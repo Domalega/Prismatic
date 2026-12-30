@@ -8,11 +8,11 @@ let paused = false;
 let hostFPS = 60;
 let time = 0;
 let orbit = 0;
-function viewSettings() {
-  const view=canOrbit(state) && orbit
-    ? { ...state, yaw: state.yaw + orbit }
-    : state;
-  return view.parts.some(p=>p.motion)?{...view,parts:view.parts.map(p=>animatedPart(p,time))}:view;
+function viewSettings(current=state,phase=time,rotation=orbit) {
+  const view=canOrbit(current) && rotation
+    ? { ...current, yaw: current.yaw + rotation }
+    : current;
+  return view.parts.some(p=>p.motion)?{...view,parts:view.parts.map(p=>animatedPart(p,phase))}:view;
 }
 let lastDraw = 0;
 let lastTick = 0;
@@ -32,7 +32,8 @@ function updateSettings(values) {
     orbit = 0;
   }
   state = { ...state, ...patch };
-  if (isWallpaper || "layout" in patch || "capsuleMode" in patch || "monochrome" in patch)
+  if (isWallpaper || "layout" in patch || "capsuleMode" in patch || "monochrome" in patch ||
+      Object.keys(patch).some(k=>k.startsWith("mark")))
     graphics.refresh();
   dirty = true;
   if (isWallpaper) return;
@@ -48,6 +49,10 @@ function randomBetween(min, max) {
   return min + Math.floor(Math.random() * (max - min + 1));
 }
 
+function shuffleMarkings() {
+  updateSettings({markings:true,markSeed:1+(state.markSeed+randomBetween(0,9997))%9999});
+}
+
 function randomForm() {
   const values = { seed: randomBetween(0, 100) };
   for (const key of ["angle", "curve", "x", "y", "width"])
@@ -57,8 +62,8 @@ function randomForm() {
 
 function randomComposition() {
   if (!isWallpaper) sceneTitle="";
-  const layout =
-    (state.layout + randomBetween(1, layouts.length - 1)) % layouts.length;
+  const layout = layoutIds[(layoutIds.indexOf(state.layout) +
+    randomBetween(1, layoutIds.length - 1)) % layoutIds.length];
   const choices = Object.values(palettes);
   const monochrome = !state.monochrome && randomBetween(0, 2) === 0;
   updateSettings({
@@ -187,6 +192,16 @@ function frame(now) {
   const seconds = lastTick ? Math.min((now - lastTick) / 1000, 1) : 0;
   const elapsed = Math.min(seconds, 0.1);
   lastTick = now;
+  if (!isWallpaper && gallery.active) {
+    try {
+      if (!paused) gallery.tick(now,elapsed);
+    } catch (error) {
+      gallery.stop();
+      showRenderError(error.message);
+    }
+    requestAnimationFrame(frame);
+    return;
+  }
   if (!paused) {
     graphics.tick();
     if (sceneId(state) === 29) {
@@ -228,8 +243,12 @@ function frame(now) {
   requestAnimationFrame(frame);
 }
 
-if (!isWallpaper) setupStudio();
+let gallery;
 graphics.refresh();
+if (!isWallpaper) {
+  const openScene=setupStudio();
+  gallery=createGallery(openScene);
+}
 art.addEventListener("webglcontextlost", (event) => {
   event.preventDefault();
   paused = true;
@@ -242,6 +261,7 @@ art.addEventListener("webglcontextrestored", () => {
   $("error").hidden = true;
   paused = false;
   dirty = true;
+  if (!isWallpaper) gallery.refresh();
 });
 async function startRenderer() {
   if(!isWallpaper && state.parts.some(p=>p.asset)) {

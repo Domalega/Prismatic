@@ -2,7 +2,44 @@
 
 const vertex = `attribute vec2 a; void main(){gl_Position=vec4(a,0.,1.);}`;
 const canvasCoordinates = `void main(){vec2 uv=vec2(gl_FragCoord.x/uRes.x,1.-gl_FragCoord.y/uRes.y);vec4 wm=texture2D(uWarp,uv);uv+=(vec2(wm.r*256.+wm.g,wm.b*256.+wm.a)*255.-32768.)/65536.;float aspect=uRes.x/uRes.y;vec2 p=(uv-.5)*vec2(aspect,1.);p-=vec2((uX-.5)*.8,(uY-.5)*.7);p=rot((uAngle-.5)*1.8)*p;p/=mix(.65,1.35,uZoom);float phase=uSeed*5.7;float t=uTime;vec3 col;`;
+// Only lighting and a smooth falloff here. Surface dirt belongs to the model.
+const exposureGLSL = `
+float smoke(vec2 p){
+ float a=.53,n=0.;
+ for(int i=0;i<5;i++){
+   n+=field(p)*a;
+   p=mat2(1.73,1.21,-1.21,1.73)*p+5.33;
+   a*=.49;
+ }
+ return n;
+}
+vec3 exposed(vec3 c){
+ vec2 uv=gl_FragCoord.xy/uRes-.5;
+ float vignette=s(.07,.53,dot(uv,uv));
+ vec3 dye=max(vec3(.0),c-.012);
+ return dye*(1.12-.37*vignette)+vec3(.011,.012,.02);
+}
+`;
 const commonGLSL = `precision highp float;
+uniform sampler2D uSite;
+// Inverse of the fixed orthographic camera in createScenery.
+vec2 sitePoint(vec3 p){
+ return vec2(.8660254*p.x-.5*p.z,.08*p.x-.987117*p.y+.138564*p.z);
+}
+vec4 site(vec2 p){
+ vec2 uv=vec2(.5,.3025766)+vec2(p.x,-p.y)*.05;
+ vec4 sampleColor=texture2D(uSite,uv,-.37);
+ return sampleColor*step(max(abs(uv.x-.5),abs(uv.y-.5)),.4999);
+}
+vec3 compositeSite(vec3 color,vec4 item){
+ return item.rgb+(1.-item.a)*color;
+}
+// A continuous projection preserves texture derivatives on tall displays.
+// Wrapping this coordinate at the bay joints would blur an entire mip row.
+float siteBase(float y){
+ float extra=max(0.,y-1.6);
+ return min(y,1.6)+extra/(1.+extra*.39);
+}
 uniform vec2 uRes;uniform float uTime,uLayout,uX,uY,uAngle,uCurve,uWidth,uZoom,uGrain,uBright,uSeed,uDensity,uMono;uniform sampler2D uWarp;uniform vec3 uBg,uC1,uC2,uC3,uC4,uC5;
 float s(float a,float b,float v){return smoothstep(a,b,v);}float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 mat2 rot(float a){float c=cos(a),b=sin(a);return mat2(c,b,-b,c);}
@@ -177,7 +214,19 @@ const objectFragment = commonGLSL + studioObjects + canvasCoordinates + `
  }
  gl_FragColor=vec4(clamp(textureLayer(col),0.,1.),1.);
 }`;
-const fragment = commonGLSL + `
+// Each tap covers a subpixel, so use a finer mip than a full pixel would.
+// Filtering premultiplied RGBA together preserves thin backlit antennae.
+const shipFilterGLSL = `
+uniform sampler2D uShip;
+vec4 resolveHull(vec2 q,float span){
+ vec2 uv=vec2(q.x,-q.y)/span+.5;
+ vec2 a=vec2(.375,.125)/(span*min(uRes.x,uRes.y)*mix(.65,1.35,uZoom));
+ vec2 b=vec2(-a.y,a.x);
+ return .25*(texture2D(uShip,uv+a,-.82)+texture2D(uShip,uv-a,-.82)
+           + texture2D(uShip,uv+b,-.82)+texture2D(uShip,uv-b,-.82));
+}
+`;
+const fragment = commonGLSL + shipFilterGLSL + `
 // Poster series. Coordinates are measured in units of the shorter edge.
 float terrain(vec2 p) {
  float f=0., amp=.52;
@@ -202,46 +251,21 @@ vec3 relay(vec2 p,float ph,float t) {
   vec3 rock=i==0?uC3:(i==1?uC2:uC1);
   c=mix(c,mix(rock,uBg,.48*s(.0,.14,d)),s(-aa,aa,d));
  }
- // Suspended signal mast with inset modules and aerials.
+ // Tension lines disappear behind the suspended switching unit.
  q.y+=.018*sin(t*.55+ph);
- q.x/= .65+.7*uWidth;
- float x=abs(q.x);
- float h=q.y+.363;
- if(h>0. && h<.53 && x<.054){
-  c=q.x<.025?uC4:mix(uC4,uC1,.58);
-  if(h<.011 || h>.457 || (x>.048 && h>.18)) c=uC1;
-  if(h>.057 && h<.093 && q.x<.025) c=uC1;
-  if(h>.36 && h<.436 && fract(q.x*115.)<.48) c=uC1;
-  if(abs(q.x+.026)<.008 && abs(h-.075)<.005) c=uC5;
-  if(abs(h-.316)<.0015) c=uC1;
- }
- // Injection-moulded corners, gloss along the extrusion and panel joins.
- if(h>0. && h<.53 && x<.054){
-  float side=s(.019,.032,q.x);
-  float rim=exp(-abs(q.x+.046)*330.)+.67*exp(-abs(q.x-.022)*310.);
-  float cap=s(0.,.014,h)*(1.-s(.514,.53,h));
-  c*=.64+.4*cap-.28*side+.09*cos(q.x*51.);
-  c+=vec3(.53,.43,.33)*rim*(.32+.41*cap);
-  c+=uC5*(.26*exp(-abs(h-.016)*740.)+.16*exp(-abs(h-.095)*590.));
-  if(abs(q.x-.037)<.003 && h>.103 && h<.33)c*=.31;
-  if(abs(q.x-.033)<.001 && h>.102 && h<.33)c+=.17;
-  if(h>.15 && h<.23 && abs(abs(q.x)-.034)<.003)c*=.47;
-  c+=uC5*.22*exp(-length(vec2(q.x+.025,h-.075))*82.);
- }
- if(h>.5 && h<.65 && x<.024) c=uC1;
- if(h>-.09 && h<.75 && (abs(q.x-.032)<.001 || abs(q.x+.038)<.0015)) c=uC1;
+ q.x/=.65+.7*uWidth;
  for(int j=0;j<3;j++){
   float k=float(j);
-  float cable=.244+.016*k-.53*x*x+.031*sin(x*3.+t*.4+k);
-  if(x>.021 || cable>.287) c=mix(c,uC1,1.-s(.0004,.0004+aa,abs(q.y-cable)));
+  float cable=.215+.013*k-.53*q.x*q.x+.026*sin(abs(q.x)*3.+t*.4+k);
+  c=mix(c,uC1,1.-s(.00042,.00042+aa,abs(q.y-cable)));
  }
- // Service markings, vents and warning lamps on the outer casing.
- if(h>.11 && h<.275 && q.x>-.044 && q.x<-.038) c=uC1;
- if(h>.124 && h<.155 && q.x>-.029 && q.x<.014 && fract(h*193.)<.48) c=uC1;
- if(h>.215 && h<.23 && q.x>-.024 && q.x<-.009) c=uC5;
- if(h>.462 && h<.471 && x<.043) c=uC4;
- if(h>.48 && h<.506 && x<.039 && fract(120.*q.x+90.*h)<.47) c=uC3;
- if(abs(q.x+.038)<.0035 && abs(h+.088)<.004) c=uC4;
+ vec2 local=q/.048-vec2(0.,4.46);
+ vec4 unit=site(local);
+ unit.rgb*=vec3(1.,.88,.8);
+ c=compositeSite(c,unit);
+ vec2 light=local-sitePoint(vec3(-.52,4.46,1.123));
+ c+=uC4*exp(-length(light)*1.6)*.36;
+ c+=uC5*.42*exp(-length(light*vec2(.73,4.3)));
  float nearD=p.y-.47+.24*terrain(p*vec2(4.,2.)+ph)+.23*abs(p.x);
  return mix(c,uC1,s(-aa,aa,nearD));
 }
@@ -286,7 +310,6 @@ vec3 infra(vec2 p,float ph,float t) {
  if(abs(r-.422)<.0009 && p.x>0.) c=uC2;
  return c;
 }
-uniform sampler2D uShip;
 uniform vec4 uPlacement;
 
 float stars(vec2 p,float ph){
@@ -319,16 +342,15 @@ vec3 flight(vec2 p,float ph,float t,float aspect){
   c=valley(p,ph,t,c);
   // A distant navigation beacon on the near ridge.
   vec2 b=p-vec2(-.29-.17*wide,.032);
-  if(b.y>.0 && abs(b.x)<.004+.052*min(.43,b.y))c=uC1;
-  if(b.y>.038 && b.y<.14 && abs(b.x)<.018)c=mix(uC1,uC3,.12+.7*exp(-abs(b.x+.011)*320.));
-  if(b.y>.143 && abs(b.x)<.004+.052*min(.43,b.y)){
-    float bevel=b.x/(.004+.052*min(.43,b.y));
-    c=mix(uC1,uC2,.15+.58*exp(-8.*abs(bevel+.71)));
-    if(fract(b.y*27.)<.08)c*=.64;
-  }
-  if(abs(b.y-.072)<.005 && abs(b.x)<.021)c=uC5;
-  c+=vec3(.85,.21,.03)*exp(-86.*length(b-vec2(0.,.072)));
-  if(b.y>.135 && b.y<.41 && abs(b.x)<.049 && fract(b.y*68.)<.08)c=uC1;
+  vec2 relay=b/.049+sitePoint(vec3(0.,12.45,0.));
+  if(relay.y>1.) relay.y=1.+(relay.y-1.)/(1.+.45*(relay.y-1.));
+  vec4 mast=site(relay);
+  mast.rgb*=vec3(.69,.46,.39);
+  mast.rgb+=mast.a*uC3*.067*s(.09,.46,b.y);
+  c=compositeSite(c,mast);
+  vec2 beacon=b+vec2(0.,(10.22-12.45)*.987117*.049);
+  c+=vec3(1.,.32,.035)*exp(-59.*length(beacon))*(.82+.17*sin(t*2.));
+  c+=uC5*.43*exp(-abs(beacon.x)*17.-abs(beacon.y)*319.);
  }else{
   c=uBg+stars(p,ph)*.85;
   vec2 v=rot(-.18)*p;
@@ -356,12 +378,7 @@ vec3 compositeShip(vec3 c,vec2 p,float t,float aspect){
  if(day || uLayout==17.) center+=vec2(.133*s(1.,1.7,aspect),day?-.111:0.);
  if(uLayout==20.) center=vec2(0.,uPlacement.w*.022);
  vec2 q=p-center-uPlacement.xy*vec2(max(1.,aspect),max(1.,1./aspect))*.5;
- vec2 uv=vec2(q.x,-q.y)/span+.5;
- // Keep derivatives continuous at the transparent target border for mip selection.
- vec2 a=vec2(.375,.125)/(span*min(uRes.x,uRes.y)*mix(.65,1.35,uZoom));
- vec2 b=vec2(-a.y,a.x);
- vec4 ship=.25*(texture2D(uShip,uv+a)+texture2D(uShip,uv-a)
-   +texture2D(uShip,uv+b)+texture2D(uShip,uv-b));
+ vec4 ship=resolveHull(q,span);
  if(day) ship.rgb=ship.rgb*vec3(1.05,.81,.72)+ship.a*vec3(.061,.007,.014);
  return c*(1.-ship.a)+ship.rgb;
 }
@@ -379,32 +396,27 @@ vec3 citadel(vec2 p,float ph,float t){
   float h=.25+k*.095-(.3+.36*uCurve)*r;
   float y=p.y-h;
   float edge=.28+.38*uWidth;
-  if(x<edge && y>abs(x-.17)*.055){
-   vec3 wall=x<.17?uC3:uC1;
-   if(x>.21 && x<edge-.04 && fract(y*71.)>.76)wall=uC2;
-   if(fract(x*12.)<.078)wall*=.74;
-   if(y<.055 && x>.23 && x<.3)wall=uC4;
-   if(y>.086 && y<.089)wall=uC5;
-   wall*=.64+.36*s(0.,.039,y);
-   wall+=uC5*(.28*exp(-abs(x-.17)*93.)+.19*exp(-abs(x-.014)*83.));
-   wall*=.86+.14*cos((x-.17)*11.);
-   c=mix(wall,uBg,s(.02,.53,p.y+.13-.105*k));
-  }
-  if(x>.085 && x<.098 && y>-.078 && y<.044)c=uC1;
+  // Reuse the baked roof, structural bays and recessed glazing at
+  // different scales. Atmospheric perspective keeps the main tower legible.
+  vec2 block=vec2(((x-.5)/edge)*6.12,y*z*(19.+r*14.)-10.1);
+  block.x*=mix(-1.,1.,step(.46,r));
+  block.y=siteBase(block.y);
+  float mask=s(.006,.026,min(x,1.-x));
+  float crop=mix(-13.6,-10.65,step(.49,hash(vec2(id,k+19.))));
+  vec4 tower=site(block)*mask*s(crop,crop+.16,block.y);
+  float mist=clamp(.24-.085*k+.8*s(-.13,.37,p.y+.13-.105*k),0.,1.);
+  vec3 glazed=tower.rgb*vec3(.81,.88,.94)+uC3*.16*tower.a;
+  glazed+=uC5*.18*tower.a*exp(-abs(block.x-1.6)*8.);
+  tower.rgb=mix(glazed,uBg*tower.a,mist);
+  c=compositeSite(c,tower);
  }
  vec2 b=p-vec2(.063,0.);
- float x=abs(b.x);
- if(x<.088 && b.y>-.374+.18*x){
-  c=b.x<-.046?uC2:uC1;
-  if(x<.073 && b.y<-.31)c=uC4;
-  if(b.y>-.294 && b.y<-.234 && fract(b.x*96.)<.48)c=uC3;
-  if(x<.012 && b.y>-.22)c=uC4;
-  if(x<.008 && b.y>-.205)c=uC1;
-  c*=.73+.25*cos(21.*b.x);
-  c+=uC5*(.18*exp(-abs(b.x+.046)*540.)+.22*exp(-abs(b.x+.084)*400.));
-  if(x>.024 && x<.072 && b.y>-.195 && fract(b.y*9.)<.024)c*=.41;
-  if(b.y>-.25)c+=.13*uC4*exp(-abs(x-.012)*110.);
- }
+ vec2 model=b/vec2(.034,.045)-vec2(.0,2.88);
+ model.y=siteBase(model.y);
+ vec4 core=site(model);
+ core.rgb=mix(core.rgb*vec3(.72,.76,.87),uC1*core.a,.19+.34*s(.0,.32,b.y));
+ core.rgb+=uC4*.17*exp(-abs(model.x+1.08)*3.)*core.a;
+ c=compositeSite(c,core);
  float floorD=p.y-.35+.108*abs(p.x);
  if(floorD>0.)c=uC1;
  return c;

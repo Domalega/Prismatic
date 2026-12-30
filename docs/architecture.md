@@ -1,6 +1,6 @@
 # Architecture
 
-The root `index.html` is the editor. `Prismatic/index.html` is the entry point for Wallpaper Engine. Both load the same renderer and settings from `Prismatic/assets/`. The wallpaper folder contains everything its entry point needs, including the default `project.json`.
+The root `index.html` hosts the editor, gallery and presentation. See [Архитектура сайта](site.md) for routes, state ownership and the scene lifecycle. `Prismatic/index.html` is the entry point for Wallpaper Engine. Both load the same renderer and settings from `Prismatic/assets/`. The wallpaper folder contains everything its entry point needs, including the default `project.json`.
 
 | File                                | Responsibility                                                                               |
 | ----------------------------------- | -------------------------------------------------------------------------------------------- |
@@ -8,9 +8,12 @@ The root `index.html` is the editor. `Prismatic/index.html` is the entry point f
 | `shaders.js` and `renderer.js`      | WebGL composition, color conversion, grain, deformation sampling, and optional two-pass blur |
 | `brush.js`                          | Pointer handling, undo history, and persistence for the deformation texture                  |
 | `studio.js` and `studio.css`        | The editor layout, controls, preset browser, and export menu                                 |
+| `catalog.js` | Ordered collections shared by the inspector and gallery, plus URL parsing |
+| `gallery.js` and `gallery.css` | Gallery grid, presentation, shortcuts and temporary per-scene adjustments |
 | `workbench.js` and `fleet.js` | 3D part editing, picking, undo history, ship geometry and equipment |
 | `model-import.js` and `model-assets.js` | Static GLB/OBJ readers, shared meshes, IndexedDB persistence and WebGL instance drawing |
 | `scene-export.js` | Single-scene playback, ZIP writer and data-only scene importer |
+| `scenery.js` | Fixed-camera buildings, beacons, masts and landing lights, including the GPU shadow bake |
 | `graphics.js` | Canvas 2D layers, poster labels, editing, local persistence and export compositing |
 | `app.js`                            | Runtime state, animation, PNG rendering, and the Wallpaper Engine callback                   |
 
@@ -36,15 +39,33 @@ Part kind 6 references a mesh by UUID. GLB node transforms are baked into a sing
 
 Snapshots and undo keep only instance metadata. The browser stores mesh arrays and encoded images in IndexedDB. ZIP exports include base64 data for visible assets in the editable scene and standalone player. Import validates counts, material ranges and geometry budgets and assigns fresh identifiers before storing the models locally.
 
+### Scenery lighting
+
+Layouts 13, 16, 18, 31, 36, 39 and 41 use procedural triangle meshes. The renderer projects each mesh into a 4×4 depth atlas. Four views sample the key light and twelve sample the sky. A fixed orthographic view combines the shadows and materials into one mipmapped texture on unit 5. The station also casts shadows onto a transparent ground plane. The renderer releases the atlas and reuses the result until the layout or its accent changes.
+
+Keep the camera in `scenery.js` aligned with `sitePoint` in `shaders.js`. The scene shader places the baked texture and animates the flag, steam, lights and reflections. Exported wallpaper ZIPs contain this pass for the affected layouts. The GLB exporter only writes the main model and its parts.
+
 ## Single-scene packages
 
 The default editor export writes a ZIP locally. The player runs from disk using the active renderer functions and serialized scene data. It retains the camera, time, visible artwork and brush texture. The host can adjust playback and brightness. Auto-random and scene changes are disabled. The optional full catalog still uses the original `Prismatic/index.html` entry point.
 
 The ZIP contains a separate `scene.json` for editing. Import reads that file alone from the uncompressed ZIP, or directly from disk. It never runs imported scripts. The studio normalizes settings and part limits before restoring the scene.
 
-Layouts 16, 17 and 20 default to the deterministic mesh in marathon.js. An explicit model can be placed on any background from 0 to 20. The model selector uses 0 for automatic choice, 1 for no model and 2–5 for the four hulls. Product layouts ignore this selection. The original layout IDs and storage keys are unchanged.
+Layouts 16, 17 and 20 default to the deterministic mesh in marathon.js. Layouts 31–34 use the four hulls in sequence. The model selector uses 0 for automatic choice, 1 for no model and 2–5 for the four hulls. Product layouts ignore this selection. Use `layoutIds` for menus and randomization so internal capsule variants 29–30 stay out of both.
 
-The flight pass rebuilds the vertex buffer only when the hull, equipment or geometry controls change. Both passes apply the same moving assembly transform. Static views reuse their light-space shadow map while the camera rotates. The background shader composites the premultiplied ship in the same warped coordinates as the background, before grain and blur. The independent layer canvas stays above it.
+`anomalies.js` composites the Tau Ceti environments and ship texture in a separate shader. The aperture uses the projected docking axis from the same orbit as the mesh. The standalone scene writer embeds the selected shader. The [Tau Ceti tour](../index.html#show/tau) uses the presentation mode of the main site.
+
+Both encounter series share a smooth exposure falloff in `exposureGLSL`. Surface wear uses `wearGLSL` in the ship, object and packaging passes. Its inputs are local 3D positions, occlusion and material properties. At zero dirt the function returns the original surface color. Older presets default to zero.
+
+`drawMarkings` renders into the existing graphics canvas before the manual layers. The scene ID, marking type and variant number determine the blocks, which scale with the short edge of the frame. The generator never edits the layer list. Exports carry the parameters and the same drawing function. The viewer keeps overrides in memory per scene, generating an updated archive when the user downloads an edited scene.
+
+Signal 02 uses layouts 35–46. In 43–45, `studies.js` specializes `objectGeometry` with a constant model and adds one environment per object. Layout 46 runs the capsule pass with a submerged material flag before refracting the result at the waterline. The renderer keeps 46 as the scene ID during export and playback.
+
+For layouts 35–42, `signal.js` builds one fragment shader per environment. The renderer compiles each on first use and the ZIP only carries the selected source. `flightView` supplies the camera, origin and action phase to the renderer and the part picker. The renderer projects the local axes to position the exhaust and drawing guides. In the tomography scene both passes use the same scan height in short-edge units.
+
+The low three bits of each rigged material select the surface. Tag 8 marks a moving subassembly, 16–399 select editor parts, 512–600 identify individual Helix vanes, and 640/648 identify Marathon crust sections. Tags are constant over each triangle and used in both lighting and shadow passes. Mesh export omits the tags and keeps the rest pose. The 16-second tour interval describes the principal event. Camera drift, weather and secondary rotation can continue across it in a standalone wallpaper.
+
+The flight pass rebuilds the vertex buffer only when the hull, equipment or geometry controls change. The key light, backlight and camera depth passes use the same moving assembly transforms as the colour pass. A pose change invalidates all three maps. The shader filters each shadow with 16 weighted comparisons and uses camera depth for contact shadows. Supersampling and a rotated sampling grid resolve the premultiplied hull before grain and blur.
 
 The GLB writer uses the same fleet.js builder with the animation flag disabled. It groups triangles by material and preserves local coordinates and flat normals. Material colors are exported in linear space. The web shader computes the detailed surface appearance.
 

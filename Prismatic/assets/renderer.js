@@ -29,9 +29,9 @@ function createRenderer(canvas, brush) {
     gl.deleteShader(f);
     return p;
   }
-  const pr = program(fragment),
-    bp = program(blurFragment);
-  let objects, packages, packPass;
+  const bp = program(blurFragment);
+  let standard, objects, packages, packPass, anomalies;
+  const signals = new Map();
   const b = gl.createBuffer();
   gl.bindBuffer(gl.ARRAY_BUFFER, b);
   gl.bufferData(
@@ -52,11 +52,18 @@ function createRenderer(canvas, brush) {
       "Width",
       "Zoom",
       "Grain",
+      "Dirt",
       "Density",
       "Mono",
       "Warp",
       "Ship",
+      "Site",
       "Placement",
+      "Aperture",
+      "Pose",
+      "Basis",
+      "Engines",
+      "Vanes",
       "Orbit",
       "Motion",
       "Plastic",
@@ -76,16 +83,19 @@ function createRenderer(canvas, brush) {
       loc[k] = gl.getUniformLocation(program, "u" + k);
     return loc;
   }
-  const standard = uniforms(pr);
   const bl = {
     res: gl.getUniformLocation(bp, "uRes"),
     step: gl.getUniformLocation(bp, "uStep"),
     image: gl.getUniformLocation(bp, "uImage"),
   };
   const attrs = new Map([
-    [pr, gl.getAttribLocation(pr, "a")],
     [bp, gl.getAttribLocation(bp, "a")],
   ]);
+  function variantProgram(source) {
+    const p = program(source);
+    attrs.set(p, gl.getAttribLocation(p, "a"));
+    return {p, loc: uniforms(p)};
+  }
   function use(p) {
     gl.useProgram(p);
     gl.bindBuffer(gl.ARRAY_BUFFER, b);
@@ -104,8 +114,8 @@ function createRenderer(canvas, brush) {
   }
   gl.activeTexture(gl.TEXTURE1);
   const warpTex = createLinearTexture();
-  let shipPass;
-  let warpUploaded = -1;
+  let shipPass, bakeScenery;
+  let warpUploaded = -1, warpSource;
   let targets = [],
     tw = 0,
     th = 0;
@@ -216,7 +226,7 @@ function createRenderer(canvas, brush) {
     dispose() {
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     },
-    draw(w, h, t, state) {
+    draw(w, h, t, state, activeBrush=brush) {
       if (canvas.width !== w) canvas.width = w;
       if (canvas.height !== h) canvas.height = h;
       if (state.layout === 24) state = {...state, layout: sceneId(state)};
@@ -229,11 +239,18 @@ function createRenderer(canvas, brush) {
       }
       if (pack) {
         packPass ??= createPackPass(gl, sh, target, modelTarget);
-        crop = packPass(w, h, t, state);
+        crop = packPass(w, h, t, state.layout===46 ? {...state,layout:24,submerged:true} : state);
       }
+      const signal = isSignal(state.layout);
+      const view = flight || signal ? flightView(w,h,t,state) : null;
       if (flight) {
         shipPass ??= createShipPass(gl, sh, target, modelTarget);
-        shipSpan = shipPass(w, h, t, state);
+        shipSpan = shipPass(w, h, t, state, view);
+      }
+      const scenery=hasScenery(state.layout);
+      if(scenery) {
+        bakeScenery ??= createScenery(gl,sh,target,limit);
+        bakeScenery(state);
       }
       gl.activeTexture(gl.TEXTURE0);
       gl.viewport(0, 0, w, h);
@@ -248,19 +265,39 @@ function createRenderer(canvas, brush) {
       gl.bindFramebuffer(gl.FRAMEBUFFER, blur ? targets[0].f : null);
       const studio = isObject(state.layout);
 
-      if (studio && !objects) {
-        const p = program(objectFragment);
-        objects = { p, loc: uniforms(p) };
-        attrs.set(p, gl.getAttribLocation(p, "a"));
+      let variant;
+      if (signal || isStudy(state.layout)) {
+        if (!signals.has(state.layout)) {
+          const sources=signal ? signalFragments : studyFragments;
+          signals.set(state.layout,variantProgram(sources[state.layout]));
+        }
+        variant = signals.get(state.layout);
       }
-      if (pack && !packages) {
-        const p = program(packFragment);
-        packages = { p, loc: uniforms(p) };
-        attrs.set(p, gl.getAttribLocation(p, "a"));
+      else if (studio) variant = objects ??= variantProgram(objectFragment);
+      else if (pack) variant = packages ??= variantProgram(packFragment);
+      else if (isAnomaly(state.layout)) variant = anomalies ??= variantProgram(anomalyFragment);
+      else variant = standard ??= variantProgram(fragment);
+      const {loc} = variant;
+      use(variant.p);
+      if ((state.layout === 32 && flight) || signal) {
+        // Project the two axes containing the engine centres with the same
+        // rotations as the hull vertex shader, including canvas Y inversion.
+        const {yaw, pitch, roll, cx, cy, action, span, framing} = view;
+        const {cos, sin} = Math;
+        const screen = (x,z) => [x*cos(roll)+z*sin(pitch)*sin(roll),
+          -x*sin(roll)+z*sin(pitch)*cos(roll)];
+        const axis = screen(cos(yaw),sin(yaw));
+        if (signal) {
+          const cross = screen(-sin(yaw),cos(yaw));
+          const k = span*framing/12;
+          gl.uniform4f(loc.Pose,cx,cy,action,k);
+          gl.uniform4f(loc.Basis,...axis,...cross);
+          if (state.layout===40) gl.uniform4f(loc.Vanes,-sin(roll)*cos(pitch),
+            -cos(roll)*cos(pitch),flight===5 ? state.modules : 0,2.38+state.spread*.0177);
+          gl.uniform3f(loc.Engines,4.16+.12*(1-cos(1.7*t)),1.02+state.spread*.0138,
+            flight===4 ? state.lamps/100 : 0);
+        } else gl.uniform3f(loc.Aperture,...axis,(2.34+state.spread*.0135-1.11)/12);
       }
-      const variant = studio ? objects : pack ? packages : null;
-      const loc = variant?.loc ?? standard;
-      use(variant?.p ?? pr);
       if (studio) {
         gl.uniform2f(loc.Plastic, state.gloss / 100, state.relief / 100);
         gl.uniform1f(loc.Metal, state.metal / 100);
@@ -286,22 +323,24 @@ function createRenderer(canvas, brush) {
       }
       gl.activeTexture(gl.TEXTURE1);
       gl.bindTexture(gl.TEXTURE_2D, warpTex);
-      if (warpUploaded !== brush.revision) {
+      if (warpSource !== activeBrush || warpUploaded !== activeBrush.revision) {
         gl.texImage2D(
           gl.TEXTURE_2D,
           0,
           gl.RGBA,
-          brush.size,
-          brush.size,
+          activeBrush.size,
+          activeBrush.size,
           0,
           gl.RGBA,
           gl.UNSIGNED_BYTE,
-          brush.encode(),
+          activeBrush.encode(),
         );
-        warpUploaded = brush.revision;
+        warpSource = activeBrush;
+        warpUploaded = activeBrush.revision;
       }
       gl.uniform1i(loc.Warp, 1);
       gl.uniform1i(loc.Ship, flight ? 2 : 1);
+      gl.uniform1i(loc.Site, scenery ? 5 : 1);
       gl.uniform4f(loc.Placement, state.modelX / 100, state.modelY / 100, ...shipSpan);
       gl.uniform1f(loc.Mono, Number(state.monochrome));
       gl.uniform1f(loc.Density, state.density / 100);
@@ -316,6 +355,7 @@ function createRenderer(canvas, brush) {
         "width",
         "zoom",
         "grain",
+        "dirt",
         "seed",
       ])
         gl.uniform1f(loc[k[0].toUpperCase() + k.slice(1)], state[k] / 100);

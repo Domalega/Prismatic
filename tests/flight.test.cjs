@@ -5,18 +5,47 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 const root = path.join(__dirname, "..", "Prismatic");
-const source = ["palette-data", "settings", "marathon", "fleet", "studio", "scene-export", "model-assets", "model-import"]
+const source = ["palette-data", "settings", "catalog", "marathon", "fleet", "studio", "scenery", "scene-export", "model-assets", "model-import"]
   .map(name => fs.readFileSync(path.join(root, "assets", name + ".js"), "utf8"))
   .join("\n");
 const api = vm.runInNewContext(source + `
-  ({base, presets, flightModel, flightMesh, flightGLB, normalizeSettings,
+  // Keep imported escort meshes in memory instead of using browser IndexedDB.
+  storeModels=async records=>{for(const [id,mesh] of records) meshLibrary.set(id,mesh);};
+  ({base, surfaceDefaults, presets, signalPresets, studyPresets, isPackage, isObject, flightModel, flightMesh, flightView, flightGLB, normalizeSettings,
     normalizeParts, animatedPart, sceneId, wallpaperDefaults, wallpaperConfig, wallpaperSettings,
     sceneProject, sceneZip, readSceneFile, meshLibrary, parseOBJ, parseGLB, readModel,
-    prepareAsset, packedAssets, unpackAssets, checkModelBudget})
-`, { Blob, TextEncoder, TextDecoder, btoa, atob });
+    prepareAsset, packedAssets, unpackAssets, checkModelBudget, hasScenery, sceneryMesh, collections, galleryRoute})
+`, { Blob, TextEncoder, TextDecoder, btoa, atob, crypto:require("node:crypto").webcrypto });
 
 const quad = "v 2 -1 0\nv 4 -1 0\nv 4 1 0\nv 2 1 0\nf -4 -3 -2 -1";
 const asset = "1b81d261-0956-4402-9398-c0b7ad19bdbb";
+
+test("gallery covers each built-in preset exactly once and keeps stable links",()=>{
+  const all=api.galleryRoute("#gallery").collection;
+  assert.deepEqual([...all.items.map(p=>p.id)].sort(),[...api.presets.map(p=>p.id)].sort());
+  assert.equal(new Set(all.items.map(p=>p.id)).size,all.items.length);
+  for(const group of api.collections){
+    for(const [index,preset] of group.items.entries()){
+      const link=api.galleryRoute("#show/"+group.id+"/"+preset.id);
+      assert.equal(link.auto,false);
+      assert.equal(link.collection.items[link.index],preset);
+      assert.equal(link.index,index);
+      assert.ok(fs.existsSync(path.join(root,"assets","presets",preset.id+".jpg")));
+    }
+  }
+});
+
+test("tour entry points and fallback routes stay in the same app",()=>{
+  assert.equal(api.galleryRoute("").mode,"studio");
+  assert.equal(api.galleryRoute("#unknown").mode,"studio");
+  assert.equal(api.galleryRoute("#show/unknown").collection.id,"all");
+  assert.equal(api.galleryRoute("#show/signal").collection.items.length,12);
+  const series=api.galleryRoute("#show/series");
+  assert.equal(series.auto,true);
+  assert.equal(series.collection.items.length,16);
+  const tau=api.galleryRoute("#show/tau");
+  assert.equal(tau.collection.items[tau.index].id,"undertow");
+});
 
 test("instance paths loop independently without moving the stored transforms",()=>{
   const [a,b,c]=api.normalizeParts([
@@ -97,10 +126,154 @@ test("legacy scenes and capsule modes keep their IDs and models", () => {
   }
 });
 
+test("scenery meshes have valid normals, triangle materials and a snow catcher only at the station",()=>{
+  const layouts=Array.from({length:47},(_,i)=>i).filter(api.hasScenery);
+  assert.deepEqual(layouts,[13,16,18,31,36,39,41]);
+  for(const id of layouts){
+    const data=api.sceneryMesh(id);
+    assert.ok(data.length>100*21 && data.length%21===0 && data.every(Number.isFinite));
+    let ground=false;
+    for(let i=0;i<data.length;i+=7){
+      assert.ok(Math.abs(Math.hypot(data[i+3],data[i+4],data[i+5])-1)<1e-5);
+      assert.equal(data[i+6],data[i-i%21+6]);
+      if(data[i+6]===8) ground=true;
+    }
+    assert.equal(ground,id===39);
+  }
+});
+
+test("offline wallpapers include the scenery renderer and preserve the scene layout",async()=>{
+  const layouts={relay:13,transit:16,ash:16,meridian:16,escort:16,citadel:18,dropout:31,overcity:36,updraft:39,blind:41};
+  for(const [id,layout] of Object.entries(layouts)){
+    const zip=fs.readFileSync(path.join(root,"..","wallpapers",id+".zip"));
+    const scene=await api.readSceneFile(new File([zip],id+".zip"));
+    assert.equal(scene.settings.layout,layout,id);
+    if(id==="escort"){
+      assert.equal(scene.settings.parts.length,3);
+      assert.ok(scene.settings.parts.every(p=>api.meshLibrary.has(p.asset)));
+    }
+    assert.ok(zip.includes("const createScenery="),id);
+    assert.ok(zip.includes("const sceneryMesh="),id);
+  }
+});
+
+test("Tau Ceti presets use distinct flight backgrounds and preserve capsule IDs", async () => {
+  const options = api.wallpaperConfig(api.base).general.properties.layout.options;
+  assert.ok(options.every(o => o.label && !["29","30"].includes(o.value)));
+  const ids = ["dropout","undertow","decoy","bloom"];
+  for (const [i,id] of ids.entries()) {
+    const preset = api.presets.find(p => p.id === id);
+    const state = {...api.base,...preset.settings};
+    assert.equal(state.layout,31+i);
+    assert.equal(options.find(o => +o.value === state.layout).label,preset.name);
+    assert.equal(api.sceneId(state),state.layout);
+    assert.equal(api.flightModel(state),2+i);
+    assert.equal(api.flightModel({...state, model:1}),0);
+    assert.equal(api.flightModel({...state, model:4}),4);
+    assert.equal(state.animate,true);
+    assert.equal(state.autoRandom,false);
+    const zip = fs.readFileSync(path.join(root,"..","wallpapers",id+".zip"));
+    const scene = await api.readSceneFile(new File([zip],id+".zip"));
+    assert.deepEqual({...scene.settings},state);
+    assert.equal(scene.layers,"[]");
+  }
+});
+
+test("Signal 02 scene archives and automatic model assignments match the editor", async () => {
+  const models=[4,3,2,5,2,5,4,3];
+  assert.equal(api.signalPresets.length,models.length);
+  for(const [index,preset] of api.signalPresets.entries()) {
+    const state={...api.base,...preset.settings};
+    assert.equal(state.layout,35+index);
+    assert.equal(api.flightModel(state),models[index]);
+    assert.equal(api.flightModel({...state,model:1}),0);
+    const zip=fs.readFileSync(path.join(root,"..","wallpapers",preset.id+".zip"));
+    const scene=await api.readSceneFile(new File([zip],preset.id+".zip"));
+    assert.equal(scene.name,preset.name);
+    assert.equal(scene.layers,"[]");
+    assert.deepEqual({...scene.settings},state);
+    for (const [w,h] of [[390,844],[1920,1080],[3440,1440]]) {
+      for (let t=0;t<=16;t+=.5) {
+        const view=api.flightView(w,h,t,state);
+        assert.ok(Object.values(view).every(Number.isFinite));
+        assert.ok(view.action>=0 && view.action<=1);
+        assert.ok(view.margin>=1);
+      }
+    }
+  }
+});
+
+test("Signal 02 close-ups reuse the correct product pass in standalone exports", async () => {
+  assert.equal(api.studyPresets.length,4);
+  for (const [i,preset] of api.studyPresets.entries()) {
+    const state={...api.base,...preset.settings};
+    assert.equal(state.layout,43+i);
+    assert.equal(api.flightModel(state),0);
+    assert.equal(api.isObject(state.layout),i<3);
+    assert.equal(api.isPackage(state.layout),i===3);
+    const zip=fs.readFileSync(path.join(root,"..","wallpapers",preset.id+".zip"));
+    const scene=await api.readSceneFile(new File([zip],preset.id+".zip"));
+    assert.equal(scene.name,preset.name);
+    assert.equal(scene.layers,"[]");
+    assert.deepEqual({...scene.settings},state);
+  }
+});
+
+test("split shells and vanes use rigid GPU groups and keep plain rest materials", () => {
+  for(const id of ["moult","exploded"]) {
+    const state={...api.base,...api.signalPresets.find(p=>p.id===id).settings};
+    const rest=api.flightMesh(state), posed=api.flightMesh(state,true);
+    assert.equal(rest.length,posed.length);
+    const tags=new Set();
+    for(let i=6;i<posed.length;i+=21) {
+      assert.equal(posed[i],posed[i+7]);
+      assert.equal(posed[i],posed[i+14]);
+      assert.equal(posed[i]%8,rest[i]);
+      if(posed[i]>=512) tags.add(posed[i]-(posed[i]%8));
+    }
+    assert.deepEqual([...tags].sort(),id==="moult"?[640,648]:[512,520,528,536,544,552]);
+    const at=t=>api.flightView(1920,1080,t,state);
+    assert.ok(at(0).action>.9 && at(8).action<.1);
+    assert.ok(Math.abs(at(0).action-at(16).action)<1e-12);
+  }
+});
+
+test("dirt and marking settings clamp and survive a Wallpaper Engine round trip", () => {
+  const patch=api.normalizeSettings({dirt:-9,markStyle:7,markCount:8,markSize:3,markOpacity:177,
+    markSeed:23000,markings:true});
+  assert.deepEqual({...patch},{dirt:0,markStyle:4,markCount:4,markSize:65,markOpacity:100,
+    markSeed:9999,markings:true});
+  const source={...api.base,...api.studyPresets[1].settings,...patch};
+  const config=api.wallpaperConfig(source);
+  const restored=api.normalizeSettings(api.wallpaperSettings(config.general.properties));
+  assert.deepEqual({...restored},source);
+  assert.equal(api.base.dirt,0);
+  assert.equal(api.base.markings,false);
+});
+
+test("generated marks are stable across frames and do not touch the user's layers", () => {
+  const code=fs.readFileSync(path.join(root,"assets","graphics.js"),"utf8");
+  const draw=vm.runInNewContext(code+"\ndrawMarkings");
+  const state=Object.freeze({...api.base,...api.studyPresets[1].settings,markCount:4});
+  function record(s){
+    const calls=[];
+    const pen=new Proxy({}, {get:(_,key)=>(...args)=>calls.push([key,...args])});
+    draw(pen,1920,1080,s);
+    return calls;
+  }
+  const first=record(state);
+  assert.deepEqual(first,record(state));
+  assert.ok(first.some(([name,text])=>name==="fillText" && text.includes("MX")));
+  assert.notDeepEqual(first,record({...state,markSeed:42}));
+  assert.deepEqual(record({...state,markings:false}),[]);
+  assert.deepEqual(record({...state,markOpacity:0}),[]);
+});
+
 test("packaged wallpaper and exported settings round-trip", () => {
   const project = JSON.parse(fs.readFileSync(path.join(root,"project.json"),"utf8"));
   const read = config => api.normalizeSettings(api.wallpaperSettings(config.general.properties));
-  assert.deepEqual({...read(project)}, {...api.wallpaperDefaults});
+  // The installed Workshop manifest predates the optional surface controls.
+  assert.deepEqual({...api.surfaceDefaults,...read(project)}, {...api.wallpaperDefaults});
   for (const preset of api.presets) {
     const state = {...api.base,...preset.settings, equipment:2, modelX:-37, modelScale:125};
     assert.deepEqual({...read(api.wallpaperConfig(state))}, state, preset.id);
@@ -134,7 +307,7 @@ test("scene archives round-trip data without a layout selector or randomizer",as
   const parts=api.normalizeParts([{kind:2,w:5,h:50,d:50}]);
   const settings={...api.base,layout:16,parts,autoRandom:true};
   const project=api.sceneProject("Сцена",settings);
-  assert.deepEqual(Object.keys(project.general.properties),["animate","speed","spin","brightness","fps"]);
+  assert.deepEqual(Object.keys(project.general.properties),["animate","speed","spin","dirt","brightness","fps"]);
   const data={name:project.title,format:"prismatic-scene-v1",settings,layers:[],time:7};
   const zip=api.sceneZip({"Сцена/scene.js":"throw Error()","Сцена/scene.json":JSON.stringify(data)});
   const opened=await api.readSceneFile(new File([zip],"Сцена.zip"));

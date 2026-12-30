@@ -11,6 +11,7 @@
     <title>Prismatic — редактор обоев</title>
     <link rel="icon" type="image/png" href="favicon.png" />
     <link rel="stylesheet" href="Prismatic/assets/studio.css" />
+    <link rel="stylesheet" href="Prismatic/assets/gallery.css" />
   </head>
   <body class="generator">
     <main id="stage" aria-label="Холст">
@@ -141,6 +142,27 @@
         aria-labelledby="layersTab"
         hidden
       >
+        <div class="layer-row layer-modes" role="group" aria-label="Режим работы со слоями">
+          <button class="button" id="manualTab" aria-pressed="true" aria-controls="manualLayers">Вручную</button>
+          <button class="button" id="markTab" aria-pressed="false" aria-controls="markPanel">Маркировка</button>
+        </div>
+        <section id="markPanel" hidden>
+          <label class="switch-row">
+            <span><strong>Надписи и знаки</strong><small>Разметка по краям кадра</small></span>
+            <input id="markings" type="checkbox" class="switch" />
+          </label>
+          <button id="shuffleMarks" class="button primary wide">Сгенерировать вариант</button>
+          <div id="markSettings" class="settings-section">
+            <label class="field" for="markStyle">Тип маркировки</label>
+            <select id="markStyle"></select>
+            <div class="sliders" id="markSliders"></div>
+            <label class="switch-row"><strong>Номер варианта</strong>
+              <input id="markSeed" type="number" min="1" max="9999" step="1" inputmode="numeric" />
+            </label>
+            <p class="hint">Номер варианта фиксирует рисунок и текст для этой сцены. Генератор сохраняет ваши ручные слои.</p>
+          </div>
+        </section>
+        <div id="manualLayers">
         <div class="layer-row">
           <button class="button" id="addText">+ Текст</button>
           <button class="button" id="paint">Краска</button>
@@ -199,6 +221,7 @@
           <button class="text-button" id="restoreLabels">
             Сбросить разметку
           </button>
+        </div>
         </div>
       </div>
       <div
@@ -359,7 +382,11 @@
             <button class="button" type="submit">Сохранить</button>
           </form>
         </div>
-        <button id="orbitLink" class="button wide">Настроить сцену</button>
+        <div class="catalog-actions">
+          <button id="browse" class="button primary">Галерея</button>
+          <button id="present" class="button" title="Запустить показ подборки">▶ Показ</button>
+          <button id="orbitLink" class="button">Настроить</button>
+        </div>
         <div id="savedScenes" class="preset-list"></div>
         <p id="noScenes" class="hint" hidden>Сцен не найдено</p>
         <div id="presets" class="preset-list"></div>
@@ -433,6 +460,54 @@
         <button id="reset" class="text-button" type="button">Сбросить</button>
       </footer>
     </aside>
+    <section id="gallery" aria-labelledby="galleryTitle" hidden>
+      <header>
+        <div class="brand">
+          <img src="favicon.png" alt="" width="32" height="32">
+          <h1 id="galleryTitle">Галерея</h1>
+          <span id="galleryCount"></span>
+        </div>
+        <button id="backStudio" class="button">← Редактор</button>
+        <button id="runShow" class="button primary">▶ Показ</button>
+      </header>
+      <nav id="collections" aria-label="Подборки обоев"></nav>
+      <div id="galleryGrid"></div>
+    </section>
+    <section id="player" aria-label="Просмотр обоев" hidden>
+      <div class="player-top">
+        <button id="backGallery">← Галерея</button>
+        <button id="resumeStudio" title="Вернуться без применения изменений">К моей работе</button>
+      </div>
+      <div class="player-controls">
+        <div class="player-caption" aria-live="polite">
+          <span id="series"></span><strong id="sceneLabel"></strong>
+        </div>
+        <div class="transport">
+          <button id="prev" title="Предыдущая сцена (←)" aria-label="Предыдущая сцена">❮</button>
+          <button id="play" title="Пауза или продолжить (пробел)">Ⅱ</button>
+          <button id="next" title="Следующая сцена (→)" aria-label="Следующая сцена">❯</button>
+          <button id="tour" title="Автоматическая смена сцен" aria-pressed="false">Авто</button>
+        </div>
+        <div class="player-tools">
+          <button id="options" aria-expanded="false" aria-controls="tune" title="Грязь и маркировка" aria-label="Грязь и маркировка">
+            <svg viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h10m4 0h4"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
+          </button>
+          <button id="zip" title="Скачать для Wallpaper Engine">ZIP ↓</button>
+          <button id="editShown" title="Открыть текущую сцену в редакторе">Изменить</button>
+          <button id="showFull" title="На весь экран (F)" aria-label="На весь экран">
+            <svg viewBox="0 0 24 24"><path d="M4 10V4h6 M14 4h6v6 M4 14v6h6 M14 20h6v-6"/></svg>
+          </button>
+        </div>
+        <div id="film" role="group" aria-label="Сцены подборки"></div>
+        <div id="tune" hidden>
+          <label for="showDirt">Грязь на модели <output id="wearValue" for="showDirt"></output></label>
+          <input type="range" min="0" max="100" id="showDirt">
+          <label>Маркировка <input type="checkbox" id="showMarks"></label>
+          <button id="rollMarks">Сгенерировать вариант</button>
+          <label>Номер варианта <output id="markNumber"></output></label>
+        </div>
+      </div>
+    </section>
     <div id="status" class="toast" role="status" hidden></div>
     <div id="brushCursor" aria-hidden="true"></div>
     <script src="Prismatic/assets/palette-data.js" defer></script>
@@ -440,16 +515,22 @@
     <script src="Prismatic/assets/objects.js" defer></script>
     <script src="Prismatic/assets/packages.js" defer></script>
     <script src="Prismatic/assets/shaders.js" defer></script>
+    <script src="Prismatic/assets/anomalies.js" defer></script>
+    <script src="Prismatic/assets/signal.js" defer></script>
+    <script src="Prismatic/assets/studies.js" defer></script>
     <script src="Prismatic/assets/marathon.js" defer></script>
     <script src="Prismatic/assets/fleet.js" defer></script>
     <script src="Prismatic/assets/model-assets.js" defer></script>
     <script src="Prismatic/assets/model-import.js" defer></script>
+    <script src="Prismatic/assets/scenery.js" defer></script>
     <script src="Prismatic/assets/renderer.js" defer></script>
     <script src="Prismatic/assets/brush.js" defer></script>
     <script src="Prismatic/assets/workbench.js" defer></script>
     <script src="Prismatic/assets/scene-export.js" defer></script>
+    <script src="Prismatic/assets/catalog.js" defer></script>
     <script src="Prismatic/assets/studio.js" defer></script>
     <script src="Prismatic/assets/graphics.js" defer></script>
+    <script src="Prismatic/assets/gallery.js" defer></script>
     <script src="Prismatic/assets/app.js" defer></script>
   </body>
 </html>
