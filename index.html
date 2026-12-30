@@ -489,7 +489,7 @@
           <button id="tour" title="Автоматическая смена сцен" aria-pressed="false">Авто</button>
         </div>
         <div class="player-tools">
-          <button id="options" aria-expanded="false" aria-controls="tune" title="Грязь и маркировка" aria-label="Грязь и маркировка">
+          <button id="options" aria-expanded="false" aria-controls="tune" title="Частота кадров, грязь и маркировка" aria-label="Настройки показа">
             <svg viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h10m4 0h4"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
           </button>
           <button id="zip" title="Скачать для Wallpaper Engine">ZIP ↓</button>
@@ -500,6 +500,9 @@
         </div>
         <div id="film" role="group" aria-label="Сцены подборки"></div>
         <div id="tune" hidden>
+          <label>Кадров в секунду
+            <select id="showFPS"><option value="60">60</option><option value="30">30</option></select>
+          </label>
           <label for="showDirt">Грязь на модели <output id="wearValue" for="showDirt"></output></label>
           <input type="range" min="0" max="100" id="showDirt">
           <label>Маркировка <input type="checkbox" id="showMarks"></label>

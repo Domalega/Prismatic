@@ -17,6 +17,7 @@ const studyFragments = (() => {
       vec2 offset=rot((uAngle-.5)*1.8)*vec2(.31,.17)*aa;
       col=vec3(0.);
       for(int i=0;i<2;i++){
+        if(i>=uSamples)break;
         col+=.5*exhibit(p+(i==0?offset:-offset),aspect,phase,t,aa);
       }
     `+finish;

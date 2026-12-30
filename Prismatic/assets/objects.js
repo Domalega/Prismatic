@@ -30,15 +30,15 @@ vec3 filteredWear(vec3 rgb,vec3 p,float cavity,float light,float metal,float pix
  float flecks=resinNoise(v*173.)*(1.-smoothstep(.52,1.52,pixel*173.));
  float pits=resinNoise(p*528.)*fine;
  float flow=resinNoise(v*vec3(127.,7.,111.))*(1.-smoothstep(.5,1.5,pixel*127.));
- float patch=cloud*.34+resinNoise(v*28.)*.32+resinNoise(v*64.)*.21;
- float soil=patch+.14*flow+.21*flecks+.16*pits+.19*cavity;
+ float soilPatch=cloud*.34+resinNoise(v*28.)*.32+resinNoise(v*64.)*.21;
+ float soil=soilPatch+.14*flow+.21*flecks+.16*pits+.19*cavity;
  float threshold=.36-.44*a;
  float film=smoothstep(threshold-.23,threshold+.09,soil);
  float crust=smoothstep(threshold+.032,threshold+.087,soil);
  float oxide=smoothstep(threshold-.003,threshold+.078,soil+.13*flow)-crust*.8;
  vec3 scratch=vec3(dot(p.xy,vec2(.86,.51)),dot(p.xy,vec2(-.51,.86)),p.z);
  float cut=smoothstep(.285,.42,resinNoise(scratch*vec3(21.,635.,94.))+.16*flecks)*fine;
- float chip=smoothstep(.26,.39,pits+.32*flecks+.37*patch);
+ float chip=smoothstep(.26,.39,pits+.32*flecks+.37*soilPatch);
  float energy=smoothstep(0.,.31,a);
  vec3 base=rgb*(1.-(.31+.14*a)*film);
  vec3 deposit=mix(vec3(.185,.089,.045),vec3(.053,.046,.039),crust);
@@ -108,6 +108,7 @@ vec3 plasticLight(vec3 body, vec3 point, vec3 normalView, vec3 positionView,
 const objectGeometry = plasticGLSL + `
 uniform vec3 uOrbit;
 uniform vec2 uMotion;
+uniform int uSamples,uObjects;
 float spread, wave;
 float annulus(vec3 p,float radius,float halfDepth){
  vec2 v=vec2(length(p.xy)-radius,p.z);
@@ -280,6 +281,16 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
  float beat=t+phase;
  vec3 eye=objectSpace(vec3(q,.61),beat);
  vec3 ray=objectSpace(vec3(0.,0.,-1.),beat);
+ // Reject rays outside the whole assembly, including deployed front
+ // hardware and the rear hatch. Keep the original march origin and
+ // every subpixel sample for rays that can intersect the object.
+ vec2 halfXY=model<21.5?vec2(.29,.302):model<22.5?vec2(.365,.252):vec2(.211,.339);
+ float front=model<21.5?.233+.265*spread:model<22.5?.126+.243*spread:.172+.31*spread;
+ float back=rearPlane()-.026-.122*spread;
+ vec3 invDir=mix(vec3(-1.),vec3(1.),step(vec3(0.),ray))/max(abs(ray),vec3(.000001));
+ vec3 lo=(vec3(-halfXY,back)-eye)*invDir,hi=(vec3(halfXY,front)-eye)*invDir;
+ vec3 entry=min(lo,hi),exitPoint=max(lo,hi);
+ if(max(max(entry.x,entry.y),entry.z)>min(min(exitPoint.x,exitPoint.y),exitPoint.z))return background;
  vec3 p=eye;
  vec2 hit=vec2(.0);
  float travel=0.;
@@ -301,6 +312,7 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
  for(int i=0;i<10;i++){
    float h=objectSDF(p+.001*n+stepD*L).x;
    vis=min(vis,clamp(7.*h/stepD,0.,1.));
+   if(vis==0.)break;
    stepD+=clamp(h,.004,.047);
  }
  float key=max(0.,dot(n,L))*vis;
@@ -480,23 +492,28 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
 const studioObjects = "float model;\n" + objectGeometry + `
 vec3 studioObject(vec2 screen,float phase,float t,float aspect){
  vec3 bg=uBg*(1.07-.31*length(screen+vec2(.36,.37)));
- if(uLayout<26.5){
-   model=uLayout;
-   return renderPart(screen,vec2(.064*s(1.,1.7,aspect),.022),1.,phase,t,bg);
+ bool group=uLayout>26.5;
+ if(group){
+   float k=mix(.72,1.,s(1.,1.66,aspect));
+   screen/=k;
+   vec2 card=rot(.22)*screen;
+   float stripe=1.-s(.133,.135,abs(card.y+.04));
+   bg=mix(bg,uC4,stripe*.86);
+   float orbitLine=abs(length(screen*vec2(.74,1.))-.387);
+   bg*=.99-.46*(1.-s(.0001,.0013,orbitLine));
  }
- // Independent turntables on a common studio set. Far to near compositing.
- float k=mix(.72,1.,s(1.,1.66,aspect));
- screen/=k;
- vec2 card=rot(.22)*screen;
- float stripe=1.-s(.133,.135,abs(card.y+.04));
- bg=mix(bg,uC4,stripe*.86);
- float orbitLine=abs(length(screen*vec2(.74,1.))-.387);
- bg*=.99-.46*(1.-s(.0001,.0013,orbitLine));
+ // Single call site for the ray marcher. Keep the loop uniform across
+ // pixels, including all four subpixel samples on each turntable.
  for(int i=0;i<3;i++){
-   model=22.+float(i);
-   if(i==2)model=21.;
-   vec2 center=i==0?vec2(-.317,-.137):i==1?vec2(.407,-.041):vec2(-.005,.148);
-   float size=i==0?.79:i==1?.86:.82;
+   if(i>=uObjects)break;
+   model=uLayout;
+   vec2 center=vec2(.064*s(1.,1.7,aspect),.022);
+   float size=1.;
+   if(group){
+     model=i==2?21.:22.+float(i);
+     center=i==0?vec2(-.317,-.137):i==1?vec2(.407,-.041):vec2(-.005,.148);
+     size=i==0?.79:i==1?.86:.82;
+   }
    bg=renderPart(screen,center,size,phase+float(i),t,bg);
  }
  return bg;

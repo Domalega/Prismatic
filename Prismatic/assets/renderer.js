@@ -1,31 +1,40 @@
 "use strict";
 
-function createRenderer(canvas, brush) {
+function createRenderer(canvas, brush, preserveDrawingBuffer=true) {
   const options = {
     alpha: false,
+    depth: false, // Only offscreen model targets need a depth attachment.
+    powerPreference: "high-performance",
     antialias: false,
-    preserveDrawingBuffer: true,
+    preserveDrawingBuffer,
   };
   const gl = canvas.getContext("webgl2", options) || canvas.getContext("webgl", options);
   if (!gl)
     throw Error("WebGL недоступен. Включите аппаратное ускорение в браузере.");
-  function sh(type, src) {
+  function sh(type, src, defer=false) {
     const s = gl.createShader(type);
     gl.shaderSource(s, src);
     gl.compileShader(s);
-    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS))
+    if (!defer && !gl.getShaderParameter(s, gl.COMPILE_STATUS))
       throw Error(gl.getShaderInfoLog(s));
     return s;
   }
   const vs = sh(gl.VERTEX_SHADER, vertex);
-  function program(src) {
+  const parallel=gl.getExtension("KHR_parallel_shader_compile");
+  const pending=new Map();
+  function link(src) {
     const p = gl.createProgram();
-    const f = sh(gl.FRAGMENT_SHADER, src);
+    const f = sh(gl.FRAGMENT_SHADER, src, true);
     gl.attachShader(p, vs);
     gl.attachShader(p, f);
     gl.linkProgram(p);
+    return {p,f};
+  }
+  function program(src) {
+    const {p,f}=pending.get(src)??link(src);
+    pending.delete(src);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS))
-      throw Error(gl.getProgramInfoLog(p));
+      throw Error(gl.getShaderInfoLog(f)||gl.getProgramInfoLog(p));
     gl.deleteShader(f);
     return p;
   }
@@ -65,6 +74,8 @@ function createRenderer(canvas, brush) {
       "Engines",
       "Vanes",
       "Orbit",
+      "Samples",
+      "Objects",
       "Motion",
       "Plastic",
       "Metal",
@@ -114,7 +125,7 @@ function createRenderer(canvas, brush) {
   }
   gl.activeTexture(gl.TEXTURE1);
   const warpTex = createLinearTexture();
-  let shipPass, bakeScenery;
+  let shipPass, importedPass, bakeScenery;
   let warpUploaded = -1, warpSource;
   let targets = [],
     tw = 0,
@@ -223,6 +234,19 @@ function createRenderer(canvas, brush) {
   }
   return {
     gl,
+    // Queue the next tour shader without synchronously querying its status.
+    // The usual program path validates it before first use.
+    prepare(layout) {
+      if(!parallel)return;
+      let src;
+      if(isSignal(layout)||isStudy(layout)){
+        if(!signals.has(layout))src=(isSignal(layout)?signalFragments:studyFragments)[layout];
+      }else if(isObject(layout)){if(!objects)src=objectFragment;}
+      else if(isPackage(layout)){if(!packages)src=packFragment;}
+      else if(isAnomaly(layout)){if(!anomalies)src=anomalyFragment;}
+      else if(!standard)src=fragment;
+      if(src && !pending.has(src))pending.set(src,link(src));
+    },
     dispose() {
       gl.getExtension("WEBGL_lose_context")?.loseContext();
     },
@@ -244,8 +268,10 @@ function createRenderer(canvas, brush) {
       const signal = isSignal(state.layout);
       const view = flight || signal ? flightView(w,h,t,state) : null;
       if (flight) {
-        shipPass ??= createShipPass(gl, sh, target, modelTarget);
-        shipSpan = shipPass(w, h, t, state, view);
+        const pass = state.parts.some(p=>p.asset)
+          ? (importedPass ??= createShipPass(gl, sh, target, modelTarget, true))
+          : (shipPass ??= createShipPass(gl, sh, target, modelTarget, false));
+        shipSpan = pass(w, h, t, state, view);
       }
       const scenery=hasScenery(state.layout);
       if(scenery) {
@@ -299,6 +325,10 @@ function createRenderer(canvas, brush) {
         } else gl.uniform3f(loc.Aperture,...axis,(2.34+state.spread*.0135-1.11)/12);
       }
       if (studio) {
+        // Uniform bounds prevent excessive inlining of the full ray marcher
+        // on drivers that eagerly unroll nested constant-count loops.
+        gl.uniform1i(loc.Samples,isStudy(state.layout)?2:4);
+        gl.uniform1i(loc.Objects,state.layout===27?3:1);
         gl.uniform2f(loc.Plastic, state.gloss / 100, state.relief / 100);
         gl.uniform1f(loc.Metal, state.metal / 100);
       }

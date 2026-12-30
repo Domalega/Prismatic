@@ -164,7 +164,7 @@ function sceneScript(project,scene) {
   else values.fragment=fragment;
   const functions={$,rgb,sceneId,isAnomaly,isSignal,isStudy,supportsFleet,isShipLayout,isObject,isPackage,flightModel,canOrbit,
     createRenderer,hasScenery,createGraphics,createBrush,makeLayer,widgetProperties,drawWidget,
-    liveCaption,drawSymbol,drawMarkings,animatedPart,viewSettings,frame,showRenderError,playScene};
+    liveCaption,drawSymbol,drawMarkings,animatedPart,viewSettings,nextFrameTime,frame,showRenderError,playScene};
   if(hasScenery(layout)) Object.assign(functions,{createScenery,sceneryMesh});
   if(scene.assets) {
     values.modelFiles=scene.assets;
@@ -187,7 +187,7 @@ function sceneScript(project,scene) {
   return ['"use strict";',...data,...code,
     'const dateFormat=new Intl.DateTimeFormat("ru-RU",{weekday:"short",day:"2-digit",month:"long"});',
     'const isWallpaper=true;',
-    'let renderer,displayedMinute,paused=false,dirty=true,hostFPS=60,lastDraw=0,lastTick=0;',
+    'let renderer,displayedMinute,paused=false,dirty=true,hostFPS=60,nextDraw=0,lastTick=0;',
     'let time='+JSON.stringify(time)+',orbit='+JSON.stringify(orbit)+';',
     'const art=$("art"),brush=createBrush(art,false,()=>{dirty=true;});',
     'const graphics=createGraphics($("graphics"),true,layers);',

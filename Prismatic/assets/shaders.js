@@ -209,6 +209,7 @@ const objectFragment = commonGLSL + studioObjects + canvasCoordinates + `
  vec2 b=vec2(-a.y,a.x);
  col=vec3(0.);
  for(int i=0;i<4;i++){
+   if(i>=uSamples)break;
    vec2 offset=i==0?a:i==1?-a:i==2?b:-b;
    col+=.25*clamp(studioObject(point+offset,phase,t,aspect),0.,1.);
  }

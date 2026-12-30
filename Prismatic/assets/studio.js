@@ -233,6 +233,9 @@ function setupPresets() {
     return true;
   }
   function snapshot(name,draft=false) {
+    // Read the editor frame in the same task, before the compositor
+    // releases the drawing buffer. The tour may have drawn a different scene.
+    if(renderer)renderer.draw(art.width,art.height,time,viewSettings());
     const image=document.createElement("canvas");
     image.width=240;image.height=135;
     image.getContext("2d").drawImage(graphics.composite(art),0,0,240,135);

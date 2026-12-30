@@ -3,26 +3,36 @@
 // UESC Marathon. The beam runs along X. Each crust section has an exterior,
 // a hollowed inner surface and independent fracture faces along its rim.
 function marathonMesh(split = false) {
-  const mesh = [];
+  // Reserve the typical hull once. The dynamic fallback keeps larger
+  // revisions valid without building a multi-million-element JS array.
+  let mesh = new Float32Array(150000 * 21), cursor = 0;
   let shellTag = 0;
   let seed = 211;
   const rand = () =>
     (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const TAU = Math.PI * 2;
   const { sin, cos, sqrt, abs, min, max } = Math;
+  function vertex(p,nx,ny,nz,material) {
+    mesh[cursor++]=p[0]; mesh[cursor++]=p[1]; mesh[cursor++]=p[2];
+    mesh[cursor++]=nx; mesh[cursor++]=ny; mesh[cursor++]=nz;
+    mesh[cursor++]=material;
+  }
   function triangle(a, b, c, mat, flip = false) {
     if (flip) [b, c] = [c, b];
-    const u = b.map((v, i) => v - a[i]),
-      v = c.map((n, i) => n - a[i]);
-    const n = [
-      u[1] * v[2] - u[2] * v[1],
-      u[2] * v[0] - u[0] * v[2],
-      u[0] * v[1] - u[1] * v[0],
-    ];
-    const length = Math.hypot(...n);
+    const ux=b[0]-a[0],uy=b[1]-a[1],uz=b[2]-a[2];
+    const vx=c[0]-a[0],vy=c[1]-a[1],vz=c[2]-a[2];
+    const x=uy*vz-uz*vy,y=uz*vx-ux*vz,z=ux*vy-uy*vx;
+    const length = Math.hypot(x,y,z);
     if (length < 1e-10) return;
-    const normal = n.map((k) => k / length);
-    for (const p of [a, b, c]) mesh.push(...p, ...normal, mat + shellTag);
+    if(cursor+21>mesh.length){
+      const larger=new Float32Array(mesh.length*2);
+      larger.set(mesh);
+      mesh=larger;
+    }
+    const nx=x/length,ny=y/length,nz=z/length,material=mat+shellTag;
+    vertex(a,nx,ny,nz,material);
+    vertex(b,nx,ny,nz,material);
+    vertex(c,nx,ny,nz,material);
   }
   function quad(a, b, c, d, mat, flip = false) {
     triangle(a, b, c, mat, flip);
@@ -302,7 +312,7 @@ function marathonMesh(split = false) {
       );
     }
   }
-  return new Float32Array(mesh);
+  return mesh.subarray(0,cursor);
 }
 
 // Shared projection for rendering and picking individual parts in the studio.
@@ -416,7 +426,7 @@ function flightLights(layout) {
   return {key:basis(key),rim:basis(rim),sun,edge};
 }
 
-function createShipPass(gl, compile, makeTarget, modelTarget) {
+function createShipPass(gl, compile, makeTarget, modelTarget, imports=true) {
   const vs = compile(
     gl.VERTEX_SHADER,
     `
@@ -505,7 +515,7 @@ function createShipPass(gl, compile, makeTarget, modelTarget) {
     uniform mat3 keyView,edgeView;
     uniform vec3 sunlight,backlight;
     uniform float fit,footprint;
-    uniform bool imported,textured;
+    ${imports ? "#define HAS_IMPORTS\nuniform bool imported,textured;" : "const bool imported=false;"}
     uniform sampler2D albedo;
     varying vec2 uv;
     varying vec3 tint;
@@ -578,6 +588,9 @@ function createShipPass(gl, compile, makeTarget, modelTarget) {
     }
     void main(){
       vec4 texelColor=vec4(1.);
+      // Avoid discard in the opaque variant so early depth testing can
+      // reject hidden fragments before running the material shader.
+      #ifdef HAS_IMPORTS
       if(imported && textured) {
         texelColor=texture2D(albedo,uv);
         if(texelColor.a<.5)discard;
@@ -587,6 +600,7 @@ function createShipPass(gl, compile, makeTarget, modelTarget) {
         gl_FragColor=vec4(floor(depth)/255.,fract(depth),0.,1.);
         return;
       }
+      #endif
       vec3 N=normalize(n);
       if(N.z<0.)N=-N;
       vec3 L=-vec3(keyView[0].z,keyView[1].z,keyView[2].z);
@@ -724,15 +738,62 @@ function createShipPass(gl, compile, makeTarget, modelTarget) {
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS))
     throw Error(gl.getProgramInfoLog(program));
+  // The three depth maps need identical vertex motion, but no normal,
+  // colour or texture work on opaque hulls. Share attribute locations
+  // so switching programs does not require a second copy of the mesh.
+  const depthProgram=gl.createProgram();
+  const depthFragment=compile(gl.FRAGMENT_SHADER,`
+    precision highp float;
+    void main(){
+      float depth=gl_FragCoord.z*255.;
+      gl_FragColor=vec4(floor(depth)/255.,fract(depth),0.,1.);
+    }`);
+  gl.attachShader(depthProgram,vs);
+  gl.attachShader(depthProgram,depthFragment);
+  for(const name of ["position","material"])
+    gl.bindAttribLocation(depthProgram,gl.getAttribLocation(program,name),name);
+  gl.linkProgram(depthProgram);
+  gl.deleteShader(depthFragment);
+  if(!gl.getProgramParameter(depthProgram,gl.LINK_STATUS))
+    throw Error(gl.getProgramInfoLog(depthProgram));
+  const depthLoc=Object.fromEntries(["shadowPass","projection","orientation","margin","assembly","rig"]
+    .map(name=>[name,gl.getUniformLocation(depthProgram,name)]));
   gl.deleteShader(vs);
   gl.deleteShader(fs);
   const buffer = gl.createBuffer();
+  const depthIndices = gl.drawBuffers ? gl.createBuffer() : null;
+  // Flat shading splits vertices at every face. The three depth passes
+  // only need position and motion tag. Reuse matching vertices in the
+  // original buffer, retaining triangle order and exact float bits.
+  function indexDepth(data) {
+    const bits=new Uint32Array(data.buffer,data.byteOffset,data.length);
+    const indices=new Uint32Array(data.length/7);
+    const recent=new Int32Array(16384).fill(-1);
+    for(let i=0,v=0;i<bits.length;i+=7,v++){
+      const hash=Math.imul(bits[i],31)^Math.imul(bits[i+1],131)^bits[i+2];
+      const slot=(hash^(hash>>>16))&16383;
+      const prev=recent[slot],j=prev*7;
+      if(prev>=0 && bits[i]===bits[j] && bits[i+1]===bits[j+1] &&
+         bits[i+2]===bits[j+2] && bits[i+6]===bits[j+6]){
+        indices[v]=prev;
+      }else{
+        recent[slot]=indices[v]=v;
+      }
+    }
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,depthIndices);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,indices,gl.STATIC_DRAW);
+    gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,null);
+  }
   let geometryKey, shadowKey, vertices, cachedHull, cachedKey;
   const attributes = ["position", "normal", "material"].map((name) =>
     gl.getAttribLocation(program, name),
   );
   let drawModels;
-  const uniform = (name) => gl.getUniformLocation(program, name);
+  const uniforms=new Map();
+  function uniform(name){
+    if(!uniforms.has(name)) uniforms.set(name,gl.getUniformLocation(program,name));
+    return uniforms.get(name);
+  }
   const orientation = uniform("orientation"),
     accent = uniform("accent");
   const limit = Math.min(
@@ -770,8 +831,9 @@ function createShipPass(gl, compile, makeTarget, modelTarget) {
     gl.uniform2f(uniform("lighting"), state.lamps / 100, time);
     gl.uniform3f(uniform("rig"), action, state.modules, state.layout);
     if(state.layout===42) gl.uniform2f(uniform("plate"),size,span*margin);
-    gl.uniform2f(uniform("assembly"), model === 3 ? -.25*time : model === 5 ? .19*time : 0,
-      model === 4 ? .12*(1-Math.cos(1.7*time)) : 0);
+    const spin=model===3 ? -.25*time : model===5 ? .19*time : 0;
+    const slide=model===4 ? .12*(1-Math.cos(1.7*time)) : 0;
+    gl.uniform2f(uniform("assembly"),spin,slide);
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
     if (geometryKey !== key) {
       if (cachedKey !== hullKey) {
@@ -787,6 +849,7 @@ function createShipPass(gl, compile, makeTarget, modelTarget) {
       }
       vertices = data.length / 7;
       gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+      if(depthIndices && vertices)indexDepth(data);
       geometryKey = key;
     }
     if(!drawModels && state.parts.some(p=>p.asset))
@@ -825,10 +888,26 @@ function createShipPass(gl, compile, makeTarget, modelTarget) {
       [6,"edgeMap",rim,shadowSize/2],
       [7,"viewDepth",[framing,0,0,0,framing,0,0,0,-1],shadowSize/2],
     ];
-    gl.uniform1i(shadowPass,1);
+    // Imported meshes can use alpha cutouts. Keep the original depth path
+    // for those scenes so transparent texels never cast a solid shadow.
+    const opaque=update && vertices && !state.parts.some(p=>p.asset);
+    const projection=opaque?depthLoc.projection:uniform("projection");
+    if(opaque){
+      if(depthIndices)gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,depthIndices);
+      gl.bindBuffer(gl.ARRAY_BUFFER,buffer);
+      for(const i of [0,2]){
+        gl.enableVertexAttribArray(attributes[i]);
+        gl.vertexAttribPointer(attributes[i],i===0?3:1,gl.FLOAT,false,28,i*12);
+      }
+      gl.useProgram(depthProgram);
+      gl.uniform1i(depthLoc.shadowPass,1);
+      gl.uniform3f(depthLoc.orientation,yaw,pitch,roll);
+      gl.uniform1f(depthLoc.margin,margin);
+      gl.uniform3f(depthLoc.rig,action,state.modules,state.layout);
+      gl.uniform2f(depthLoc.assembly,spin,slide);
+    }else if(update) gl.uniform1i(shadowPass,1);
     for(const [unit,name,basis,side] of maps) {
       gl.activeTexture(gl.TEXTURE0+unit);
-      gl.uniform1i(uniform(name),unit);
       let map=depthMaps[unit];
       if(!map) {
         map=depthMaps[unit]=makeTarget(side,side);
@@ -846,13 +925,20 @@ function createShipPass(gl, compile, makeTarget, modelTarget) {
         gl.viewport(0,0,side,side);
         gl.clearColor(1,1,1,1);
         gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
-        gl.uniformMatrix3fv(uniform("projection"),false,basis);
-        drawScene();
+        gl.uniformMatrix3fv(projection,false,basis);
+        if(opaque && depthIndices)gl.drawElements(gl.TRIANGLES,vertices,gl.UNSIGNED_INT,0);
+        else if(opaque) gl.drawArrays(gl.TRIANGLES,0,vertices);
+        else drawScene();
       }
       gl.activeTexture(gl.TEXTURE0+unit);
       gl.bindTexture(gl.TEXTURE_2D,map.t);
     }
     shadowKey=pose;
+    if(opaque){
+      if(depthIndices)gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,null);
+      gl.useProgram(program);
+    }
+    for(const [unit,name] of maps) gl.uniform1i(uniform(name),unit);
     gl.bindFramebuffer(gl.FRAMEBUFFER,target.f);
     gl.viewport(0,0,size,size);
     gl.uniform1i(shadowPass,0);

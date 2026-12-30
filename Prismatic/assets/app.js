@@ -14,7 +14,7 @@ function viewSettings(current=state,phase=time,rotation=orbit) {
     : current;
   return view.parts.some(p=>p.motion)?{...view,parts:view.parts.map(p=>animatedPart(p,phase))}:view;
 }
-let lastDraw = 0;
+let nextDraw = 0;
 let lastTick = 0;
 let randomElapsed = 0;
 let renderer;
@@ -189,6 +189,7 @@ function showRenderError(message) {
 
 let displayedMinute;
 function frame(now) {
+  if(!isWallpaper) pendingFrame=0;
   const seconds = lastTick ? Math.min((now - lastTick) / 1000, 1) : 0;
   const elapsed = Math.min(seconds, 0.1);
   lastTick = now;
@@ -199,7 +200,7 @@ function frame(now) {
       gallery.stop();
       showRenderError(error.message);
     }
-    requestAnimationFrame(frame);
+    schedulePreview();
     return;
   }
   if (!paused) {
@@ -222,11 +223,8 @@ function frame(now) {
     const width = Math.max(1, Math.round(art.clientWidth * devicePixelRatio));
     const height = Math.max(1, Math.round(art.clientHeight * devicePixelRatio));
     const resized = art.width !== width || art.height !== height;
-    if (
-      resized ||
-      ((dirty || state.animate || rotating) &&
-        now - lastDraw >= 1000 / Math.min(hostFPS, state.fps))
-    ) {
+    const due=nextFrameTime(now,nextDraw,Math.min(hostFPS,state.fps));
+    if (resized || ((dirty || state.animate || rotating) && due)) {
       try {
         if (resized) graphics.refresh();
         const view = viewSettings();
@@ -237,17 +235,35 @@ function frame(now) {
         return;
       }
       dirty = false;
-      lastDraw = now;
+      if(due) nextDraw=due;
     }
   }
-  requestAnimationFrame(frame);
+  if(isWallpaper) requestAnimationFrame(frame);
+  else schedulePreview();
 }
 
-let gallery;
+let gallery, pendingFrame=0, ready=false;
+function schedulePreview(){
+  if(!ready || isWallpaper) return;
+  if(document.hidden || !gallery.needsFrame){
+    if(pendingFrame) cancelAnimationFrame(pendingFrame);
+    pendingFrame=lastTick=nextDraw=0;
+    return;
+  }
+  if(!pendingFrame) pendingFrame=requestAnimationFrame(now=>{
+    if(!renderer){
+      try { renderer=createRenderer(art,brush,false); }
+      catch(error){pendingFrame=0;showRenderError(error.message);return;}
+    }
+    frame(now);
+  });
+}
 graphics.refresh();
 if (!isWallpaper) {
   const openScene=setupStudio();
   gallery=createGallery(openScene);
+  document.addEventListener("visibilitychange",schedulePreview);
+  window.addEventListener("resize",()=>{if(gallery.active) gallery.refresh();});
 }
 art.addEventListener("webglcontextlost", (event) => {
   event.preventDefault();
@@ -257,16 +273,21 @@ art.addEventListener("webglcontextlost", (event) => {
   );
 });
 art.addEventListener("webglcontextrestored", () => {
-  renderer = createRenderer(art, brush);
+  renderer = createRenderer(art, brush, isWallpaper);
   $("error").hidden = true;
   paused = false;
   dirty = true;
-  if (!isWallpaper) gallery.refresh();
+  if (!isWallpaper && gallery.active) gallery.refresh();
 });
 async function startRenderer() {
   if(!isWallpaper && state.parts.some(p=>p.asset)) {
     try { await restoreAssets(state.parts); }
     catch(error) { notify(error.message); }
+  }
+  if(!isWallpaper){
+    ready=true;
+    schedulePreview();
+    return;
   }
   try {
     renderer = createRenderer(art, brush);

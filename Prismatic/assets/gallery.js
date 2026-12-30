@@ -11,7 +11,12 @@ function createGallery(openScene) {
     graphics:createGraphics($("graphics"),true,undefined,()=>preview.state),
   };
   let mode="studio", group, index=0, playing=true, auto=false;
-  let elapsed=0, last=0, redraw=false, idle, returnFocus, presentationFull=false;
+  let elapsed=0, deadline=0, redraw=false, idle, returnFocus, presentationFull=false, queued=false;
+  try { if(localStorage.getItem("prismatic-show-fps")==="30") $("showFPS").value="30"; } catch {}
+  $("showFPS").onchange=()=>{
+    deadline=0;
+    try { localStorage.setItem("prismatic-show-fps",$("showFPS").value); } catch {}
+  };
   const current=()=>group.items[index];
   const duration=()=>group.id==="tau"?18:16;
   const selectedGroup=()=>collections.find(c=>c.name===$("styles").value)??collections[0];
@@ -30,11 +35,14 @@ function createGallery(openScene) {
   }
   function play(on) {
     playing=on;
+    deadline=0;
+    schedulePreview();
     $("play").textContent=on?"Ⅱ":"▶";
     $("play").setAttribute("aria-label",on?"Пауза":"Продолжить");
   }
   function tour(on) {
     auto=on;
+    queued=false;
     elapsed=0;
     $("tour").setAttribute("aria-pressed",on);
     film.style.setProperty("--progress",on?"0%":"100%");
@@ -54,6 +62,7 @@ function createGallery(openScene) {
     $("markNumber").textContent=s.markSeed;
     preview.graphics.refresh();
     redraw=true;
+    schedulePreview();
   }
   function adjust(patch) {
     const {dirt,markings,markSeed}=preview.state;
@@ -67,6 +76,7 @@ function createGallery(openScene) {
     index=(i+group.items.length)%group.items.length;
     const preset=current();
     preview.time=preview.orbit=elapsed=0;
+    queued=false;
     preview.state={...base,...preset.settings,...edits.get(preset.id),animate:true,autoRandom:false};
     const shelf=catalogGroups.find(g=>g.items.includes(preset));
     $("series").textContent=String(index+1).padStart(2,"0")+" / "+group.items.length+"   ·   "+shelf.name;
@@ -118,11 +128,13 @@ function createGallery(openScene) {
       document.title=title;
       dirty=true;
       graphics.refresh();
+      schedulePreview();
       returnFocus?.focus({preventScroll:true});
       return;
     }
     buildList();
     if(mode==="gallery"){
+      schedulePreview();
       document.title="Галерея · Prismatic";
       $("galleryCount").textContent=group.items.length;
       for(const b of $("collections").children)
@@ -187,9 +199,6 @@ function createGallery(openScene) {
     } catch(e) {notify(e.message);}
   };
   $("editShown").onclick=()=>{
-    // switchScene may snapshot the current assembly. Its thumbnail must
-    // show the editor, not the last frame of the tour.
-    if(state.parts.length) renderer.draw(art.width,art.height,time,viewSettings());
     if(!openScene({settings:preview.state,time:preview.time,orbit:preview.orbit})){
       redraw=true;
       return;
@@ -219,7 +228,7 @@ function createGallery(openScene) {
       else if(!document.fullscreenElement) $("backGallery").click();
       return;
     }
-    if(e.target.matches("input")) return;
+    if(e.target.matches("input,select")) return;
     if(e.code==="ArrowRight") select(index+1);
     if(e.code==="ArrowLeft") select(index-1);
     if(e.code==="KeyF") $("showFull").click();
@@ -241,8 +250,12 @@ function createGallery(openScene) {
     if(playing && !document.hidden){
       if(auto){
         elapsed+=dt;
+        if(!queued && elapsed>.5){
+          queued=true;
+          renderer.prepare(group.items[(index+1)%group.items.length].settings.layout);
+        }
         if(elapsed>=duration()) select(index+1,false);
-        film.style.setProperty("--progress",100*elapsed/duration()+"%");
+        if(!player.classList.contains("idle")) film.style.setProperty("--progress",100*elapsed/duration()+"%");
       }
       preview.time+=dt*preview.state.speed/20;
       preview.orbit=(preview.orbit+dt*preview.state.spin)%360;
@@ -254,11 +267,16 @@ function createGallery(openScene) {
       redraw=true;
     }
     preview.graphics.tick();
-    if(!redraw && (!playing || now-last<1000/preview.state.fps))return;
+    const due=nextFrameTime(now,deadline,Number($("showFPS").value));
+    if(!redraw && (!playing || !due))return;
     const view=viewSettings(preview.state,preview.time,preview.orbit);
     renderer.draw(w,h,preview.time,view,preview.brush);
     redraw=false;
-    last=now;
+    if(due) deadline=due;
   }
-  return {get active(){return mode!=="studio";},tick,refresh:sync,stop(){play(false);redraw=false;}};
+  return {
+    get active(){return mode!=="studio";},
+    get needsFrame(){return mode==="studio" || (mode==="show" && (playing||redraw));},
+    tick,refresh(){if(mode==="show")sync();},stop(){redraw=false;play(false);}
+  };
 }

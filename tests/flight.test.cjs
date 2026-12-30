@@ -14,11 +14,28 @@ const api = vm.runInNewContext(source + `
   ({base, surfaceDefaults, presets, signalPresets, studyPresets, isPackage, isObject, flightModel, flightMesh, flightView, flightGLB, normalizeSettings,
     normalizeParts, animatedPart, sceneId, wallpaperDefaults, wallpaperConfig, wallpaperSettings,
     sceneProject, sceneZip, readSceneFile, meshLibrary, parseOBJ, parseGLB, readModel,
-    prepareAsset, packedAssets, unpackAssets, checkModelBudget, hasScenery, sceneryMesh, collections, galleryRoute})
+    prepareAsset, packedAssets, unpackAssets, checkModelBudget, hasScenery, sceneryMesh, collections, galleryRoute,nextFrameTime})
 `, { Blob, TextEncoder, TextDecoder, btoa, atob, crypto:require("node:crypto").webcrypto });
 
 const quad = "v 2 -1 0\nv 4 -1 0\nv 4 1 0\nv 2 1 0\nf -4 -3 -2 -1";
 const asset = "1b81d261-0956-4402-9398-c0b7ad19bdbb";
+
+test("frame pacing preserves fractional intervals and drops missed deadlines",()=>{
+  for(const hz of [60,75,120,144,165]){
+    for(const fps of [15,30,60]){
+      let deadline=0,frames=0;
+      for(let i=0;i<hz*10;i++){
+        const now=Math.round(10000*i/hz)/10;
+        const next=api.nextFrameTime(now,deadline,fps);
+        if(next){frames++;deadline=next;}
+      }
+      assert.equal(frames,fps*10,hz+" Hz at "+fps+" fps");
+    }
+  }
+  const resumed=api.nextFrameTime(1000,250,30);
+  assert.ok(resumed>1033 && resumed<1034);
+  assert.equal(api.nextFrameTime(1017,resumed,30),0);
+});
 
 test("gallery covers each built-in preset exactly once and keeps stable links",()=>{
   const all=api.galleryRoute("#gallery").collection;

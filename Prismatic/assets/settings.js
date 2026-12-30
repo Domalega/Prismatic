@@ -592,6 +592,14 @@ const studioDefaults = {
   ...presets.find((p) => p.id === "black-sun").settings,
 };
 const storageKey = "prismatic-v1";
+
+// Keep the next deadline on the display clock. Carry sub-frame lateness
+// forward, but never queue a burst of catch-up frames after a long stall.
+function nextFrameTime(now,deadline,fps) {
+  const interval=1000/fps;
+  if(deadline>now+.5 && deadline<=now+interval+.5) return 0;
+  return (deadline && Math.abs(now-deadline)<interval ? deadline : now)+interval;
+}
 const choicesByKey = {model: modelNames, equipment: equipmentNames, capsuleMode: capsuleModes, markStyle:markStyles};
 
 function normalizeSettings(values) {
