@@ -200,7 +200,7 @@ test("short drafts are rejected and repeated points do not change path endpoints
 });
 
 test("each authored route has one release per cycle, independent of frame rate",()=>{
-  for(let layout=31;layout<=46;layout++){
+  for(let layout=31;layout<=50;layout++){
     for(const fps of [15,60,144]){
       const pilot=createSignalPilot();
       assert.equal(pilot.advance(.01,{layout},false),undefined);

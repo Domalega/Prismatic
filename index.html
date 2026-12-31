@@ -5,13 +5,14 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta
       name="description"
-      content="Prismatic — редактор процедурных обоев с настройкой композиции, цвета и зернистости."
+      content="47 живых обоев Prismatic. Управляйте движением, подберите цвета и соберите свои интерактивные обои для Wallpaper Engine."
     />
     <meta name="theme-color" content="#101116" />
     <title>Prismatic — редактор обоев</title>
     <link rel="icon" type="image/png" href="favicon.png" />
-    <link rel="stylesheet" href="Prismatic/assets/studio.css?v=interactive16" />
-    <link rel="stylesheet" href="Prismatic/assets/gallery.css?v=interactive16" />
+    <link rel="stylesheet" href="Prismatic/assets/studio.css?v=resonance20" />
+    <link rel="stylesheet" href="Prismatic/assets/gallery.css?v=resonance20" />
+    <link rel="stylesheet" href="Prismatic/assets/mix.css?v=resonance20" />
   </head>
   <body class="generator browsing">
     <main id="stage" aria-label="Холст">
@@ -465,23 +466,104 @@
       <header>
         <div class="brand">
           <img src="favicon.png" alt="" width="32" height="32">
-          <h1 id="galleryTitle">Галерея</h1>
+          <h1 id="galleryTitle">Prismatic</h1>
           <span id="galleryCount"></span>
         </div>
+        <div class="gallery-search">
+          <input type="search" id="gallerySearch" aria-label="Поиск по текущей подборке" placeholder="Поиск сцен" maxlength="64">
+          <kbd aria-hidden="true">/</kbd>
+        </div>
+        <button id="liveCards" class="button" aria-pressed="false" title="Анимация карточек при наведении" aria-label="Анимация карточек при наведении">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="4"/><path d="M10 9l5 3-5 3z"/></svg>
+        </button>
         <button id="backStudio" class="button">Редактор</button>
         <button id="runShow" class="button primary">▶ Показ</button>
       </header>
       <nav id="collections" aria-label="Подборки обоев"></nav>
       <section id="interactiveSet" aria-label="Интерактивная коллекция">
         <div>
-          <strong>Сигнал 02 × Тау Кита</strong>
-          <p>16 сцен реагируют на курсор и звук. Удерживайте кнопку мыши и отпустите для импульса.</p>
+          <strong>Резонанс · 4 новые сцены</strong>
+          <p>Управляйте светом, металлом и орбитами. В общем ZIP теперь 20 интерактивных сцен.</p>
         </div>
-        <a class="button primary" href="#show/series/suspend">Попробовать</a>
-        <a class="button" id="bundleZip" href="wallpapers/signal-02.zip" download>Wallpaper Engine · ZIP ↓</a>
+        <a class="button primary" href="#show/series/lightguide">Попробовать</a>
+        <button class="button" id="makeMix">Моя подборка</button>
+        <a class="button" id="bundleZip" href="wallpapers/signal-02.zip?v=resonance20" download>Wallpaper Engine · ZIP ↓</a>
       </section>
       <div id="galleryGrid"></div>
+      <div id="galleryEmpty" hidden>
+        <p>В этом разделе ничего не найдено</p>
+        <button class="button" id="clearSearch">Очистить поиск</button>
+      </div>
     </section>
+    <dialog id="mix" aria-labelledby="mixHeading">
+      <header>
+        <div>
+          <h2 id="mixHeading">Моя подборка</h2>
+          <p>Выберите сцены для одного проекта Wallpaper Engine.</p>
+        </div>
+        <button class="button" id="openMix">Открыть ZIP</button>
+        <input id="mixFile" type="file" accept=".zip,.json" hidden>
+        <button class="button" id="closeMix" aria-label="Закрыть" title="Закрыть (Esc)">✕</button>
+      </header>
+      <div class="mix-body">
+        <section>
+          <div class="mix-row mix-switch">
+            <div role="group" aria-label="Раздел подборки">
+              <button id="mixBrowse" aria-controls="mixSelection" aria-pressed="true">Сцены</button>
+              <button id="mixShelf" aria-controls="mixLibrary" aria-pressed="false">Библиотека</button>
+            </div>
+            <button id="mixKeep" class="button">Сохранить копию</button>
+          </div>
+          <div id="mixSelection">
+            <div class="mix-row">
+              <h3>Сцены</h3>
+              <button id="mixAll" class="button">Добавить все</button>
+              <button id="mixClear" class="button">Очистить</button>
+            </div>
+            <div id="mixCards"></div>
+          </div>
+          <div id="mixLibrary" hidden>
+            <h3>Мои копии</h3>
+            <p id="mixTip">Выберите сцены и сохраните копию вместе с цветами, движением и путями. Копии доступны в этом браузере.</p>
+            <div id="mixCopies"></div>
+            <h3>Готовые подборки</h3>
+            <div id="mixIdeas"></div>
+          </div>
+        </section>
+        <section class="mix-sidebar">
+          <label for="mixName">Название</label>
+          <input id="mixName" type="text" maxlength="48" placeholder="Моя подборка" autocomplete="off">
+          <div class="mix-row">
+            <label for="mixMode">Смена сцен</label>
+            <select id="mixMode">
+              <option value="ordered">По порядку</option>
+              <option value="shuffle">Вперемешку</option>
+              <option value="off">Вручную</option>
+            </select>
+          </div>
+          <div id="mixTiming">
+            <div class="mix-row">
+              <label for="mixSeconds">Время на сцену</label>
+              <output for="mixSeconds" id="mixInterval"></output>
+            </div>
+            <input id="mixSeconds" type="range" min="20" max="900" step="5">
+            <label class="mix-row" for="mixFade">Плавная смена <input id="mixFade" type="checkbox"></label>
+          </div>
+          <h3 id="mixTotal"></h3>
+          <p id="mixEmpty">Нажмите на миниатюру, чтобы добавить сцену.</p>
+          <ol id="mixOrder"></ol>
+          <p>Нажмите на название в списке, чтобы настроить цвет, звук и путь этой сцены.</p>
+        </section>
+      </div>
+      <footer>
+        <div class="mix-message">
+          <span role="status" id="mixStatus"></span>
+          <button id="mixUndo" hidden>Вернуть</button>
+        </div>
+        <button id="playMix" class="button">▶ Показ</button>
+        <button id="saveMix" class="button primary">Скачать подборку ↓</button>
+      </footer>
+    </dialog>
     <section id="player" aria-label="Просмотр обоев" hidden>
       <div class="player-top">
         <button id="backGallery">← Галерея</button>
@@ -494,6 +576,11 @@
         <button id="resumeStudio" title="Вернуться без применения изменений">К моей работе</button>
       </div>
       <button id="restoreControls" aria-label="Показать панели" hidden>Показать панели</button>
+      <aside id="clipBar" hidden aria-label="Запись анимации">
+        <output id="clipClock" aria-live="off"></output>
+        <button id="clipFinish" title="Остановить и скачать (V)">Сохранить</button>
+        <button id="clipCancel" title="Отменить запись (Esc)" aria-label="Отменить запись">✕</button>
+      </aside>
       <section id="guidePad" hidden aria-label="Рисование пути">
         <canvas id="guideCanvas"></canvas>
         <div><span id="guidePrompt" role="status">Нарисуйте путь одним движением</span>
@@ -528,6 +615,7 @@
             <button aria-controls="pathControl" aria-pressed="false">Путь</button>
             <button aria-controls="rhythmControl" aria-pressed="false">Звук</button>
             <button aria-controls="imageControl" aria-pressed="false">Вид</button>
+            <button aria-controls="captureControl" aria-pressed="false">Кадр</button>
           </div>
           <div id="pathControl" class="tune-page" hidden>
             <label>При простое
@@ -566,7 +654,7 @@
               <small id="holdHint"></small>
             </div>
             <label>Вращение мышью <input type="checkbox" id="showDrag" checked></label>
-            <small>Потяните для вращения. Двойной щелчок или R сбрасывает ракурс.</small>
+            <small>Потяните для вращения. Двойной щелчок или R сбрасывает ракурс. На сенсорном экране выключите вращение, чтобы вести эффект пальцем.</small>
           </div>
           <div id="rhythmControl" class="tune-page" hidden>
             <label>Реакция на звук <input type="checkbox" id="soundMotion"></label>
@@ -576,9 +664,32 @@
               <span>Низкие</span><span>Средние</span><span>Высокие</span>
             </div>
             <small id="soundHint"></small>
-            <small>Здесь ритм имитируется без звука. В ZIP для Wallpaper Engine сохранится выбранная реакция на системный звук.</small>
+            <section id="soundTest" aria-label="Проверка реакции">
+              <div id="spectrumChart" aria-hidden="true"></div>
+              <small id="trackStatus" role="status">Демонстрация без звука</small>
+              <audio id="testTrack" controls hidden preload="metadata" controlslist="nodownload noremoteplayback"></audio>
+              <input type="file" id="trackFile" accept="audio/*" hidden>
+              <div>
+                <button id="chooseTrack">Выбрать аудиофайл</button>
+                <button id="closeTrack" hidden>Убрать</button>
+              </div>
+            </section>
+            <small>Файл проигрывается только в этой вкладке. В ZIP сохраняются параметры реакции. В Wallpaper Engine их можно проверить на системном звуке.</small>
           </div>
           <div id="imageControl" class="tune-page" hidden>
+            <div id="lookSettings" class="tune-page">
+              <label>Палитра <select id="showPalette"><option value="">Исходная</option></select></label>
+              <div id="showSwatches" aria-hidden="true"></div>
+              <label for="showSpeed">Скорость <output id="speedValue"></output></label>
+              <input type="range" min="1" max="100" id="showSpeed">
+              <label for="showSpin">Вращение <output id="spinValue"></output></label>
+              <input type="range" min="-30" max="30" id="showSpin" list="spinStops">
+              <datalist id="spinStops"><option value="0"></option></datalist>
+              <label for="showGrain">Зерно <output id="grainValue"></output></label>
+              <input type="range" min="0" max="100" id="showGrain">
+              <label for="showBrightness">Яркость <output id="brightnessValue"></output></label>
+              <input type="range" min="0" max="120" id="showBrightness">
+            </div>
             <label>Кадров в секунду
               <select id="showFPS"><option value="60">60</option><option value="30">30</option></select>
             </label>
@@ -587,38 +698,58 @@
             <label>Маркировка <input type="checkbox" id="showMarks"></label>
             <button id="rollMarks">Сгенерировать вариант</button>
             <label>Номер варианта <output id="markNumber"></output></label>
+            <button id="restoreScene">Сбросить настройки сцены</button>
+          </div>
+          <div id="captureControl" class="tune-page" hidden>
             <button id="stillFrame">Сохранить кадр · PNG (P)</button>
+            <section id="clipTools">
+              <label>Длина ролика
+                <select id="clipDuration">
+                  <option value="5">5 с</option>
+                  <option value="10" selected>10 с</option>
+                  <option value="20">20 с</option>
+                  <option value="30">30 с</option>
+                </select>
+              </label>
+              <button id="clipStart">Записать видео (V)</button>
+              <small>Только анимация и жесты. Без звука и панелей. Ролик сохранится автоматически.</small>
+            </section>
           </div>
         </div>
       </div>
     </section>
     <div id="status" class="toast" role="status" hidden></div>
     <div id="brushCursor" aria-hidden="true"></div>
-    <script src="Prismatic/assets/palette-data.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/settings.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/objects.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/packages.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/shaders.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/anomalies.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/signal.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/mercury.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/studies.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/marathon.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/fleet.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/model-assets.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/model-import.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/scenery.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/renderer.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/brush.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/workbench.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/pilot.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/interaction.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/spectrum.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/scene-export.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/catalog.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/studio.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/graphics.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/gallery.js?v=interactive16" defer></script>
-    <script src="Prismatic/assets/app.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/palette-data.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/settings.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/objects.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/packages.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/shaders.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/anomalies.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/signal.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/mercury.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/studies.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/resonance.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/marathon.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/fleet.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/model-assets.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/model-import.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/scenery.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/renderer.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/brush.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/workbench.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/pilot.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/interaction.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/spectrum.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/scene-export.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/catalog.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/mix.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/cards.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/audio-preview.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/clip.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/studio.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/graphics.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/gallery.js?v=resonance20" defer></script>
+    <script src="Prismatic/assets/app.js?v=resonance20" defer></script>
   </body>
 </html>

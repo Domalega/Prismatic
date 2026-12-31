@@ -10,7 +10,7 @@ function createSignalInput(surface, active, rotate) {
   const pilot=createSignalPilot();
   let epoch={},clock=0;
   const clamp=(v,a,b)=>Math.max(a,Math.min(b,v));
-  const usable=e=>active() && !e.target.closest?.("button,input,select,#tune,#film");
+  const usable=e=>active() && !e.target.closest?.("button,input,select,#tune,#film,#clipBar");
   function stop(){
     drag=null;
     hold=charge=0;
@@ -84,7 +84,7 @@ function createSignalInput(surface, active, rotate) {
   surface.addEventListener("pointerleave",stop);
   window.addEventListener("blur",stop);
   return {
-    reset,stop,
+    reset,stop,point,
     trace:pilot.trace,releases:pilot.releases,
     get phase(){return pilot.phase;},
     get position(){return weight>.01?[x+.5,y+.5]:null;},
@@ -114,7 +114,7 @@ function createSignalInput(surface, active, rotate) {
     },
     // Time constants are in seconds, independent of the scene's playback
     // speed. An impulse stays at the click even if the pointer moves away.
-    sample(dt,s){
+    sample(dt,s,aspect=innerWidth/innerHeight){
       if(!enabled)return;
       const auto=pilot.advance(dt,s,hold || drag);
       if(!auto && !(hold || weight || travel || impacts.length || drag))return;
@@ -147,7 +147,6 @@ function createSignalInput(surface, active, rotate) {
       // Integrate speed so the road and tape do not run backwards on release.
       if(s.layout===35 || s.layout===44)travel+=dt*kick;
       if(!weight && !latest && !travel){clock=0;return;}
-      const aspect=innerWidth/innerHeight;
       const angle=(s.angle/100-.5)*1.8;
       const zoom=(.65+.007*s.zoom)*Math.min(1,aspect);
       const c=Math.cos(angle)/zoom,b=Math.sin(angle)/zoom;

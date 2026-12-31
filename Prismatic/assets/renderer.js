@@ -75,6 +75,7 @@ function createRenderer(canvas, brush, preserveDrawingBuffer=true) {
       "Flow",
       "Sound",
       "Drops[0]",
+      "Keys[0]",
       "DropShape[0]",
       "EchoA",
       "EchoB",
@@ -134,7 +135,7 @@ function createRenderer(canvas, brush, preserveDrawingBuffer=true) {
   }
   gl.activeTexture(gl.TEXTURE1);
   const warpTex = createLinearTexture();
-  let shipPass, importedPass, bakeScenery, mercury;
+  let shipPass, importedPass, bakeScenery, mercury, clavier;
   let warpUploaded = -1, warpSource;
   let targets = [],
     tw = 0,
@@ -314,6 +315,10 @@ function createRenderer(canvas, brush, preserveDrawingBuffer=true) {
       else variant = standard ??= variantProgram(fragment);
       const {loc} = variant;
       use(variant.p);
+      if(state.layout===50){
+        clavier??=createClavier();
+        gl.uniform4fv(loc["Keys[0]"],clavier(t,state,w/h));
+      }
       if(state.layout===38){
         mercury??=createMercury();
         const drops=mercury(w,h,t,state,view);

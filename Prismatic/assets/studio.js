@@ -86,7 +86,7 @@ function syncStudio(settings) {
   $("markSettings").hidden = !settings.markings;
   const pack = isPackage(settings.layout);
   for (const id of ["gloss","relief","metal"]) $(id).parentNode.hidden = !pack && !isObject(settings.layout);
-  const motion = motionNames[isStudy(settings.layout) ? settings.layout-22 : settings.layout];
+  const motion = settings.layout>=47?null:motionNames[isStudy(settings.layout) ? settings.layout-22 : settings.layout];
   $("kineticRow").hidden = !motion;
   $("kinetic").checked = settings.kinetic;
   if (motion) {
@@ -353,7 +353,7 @@ function setupPresets() {
       card.dataset.family=isAnomaly(settings.layout) ? "Космос" : isStudy(settings.layout)
         ? (isObject(settings.layout) ? "Предметы" : "Упаковка") : style;
       card.dataset.search=[name,tag,style,id,layouts[settings.layout],modelNames[flightModel(settings)],
-        card.dataset.family, isAnomaly(settings.layout)||isStudy(settings.layout) ? "Marathon" : ""].join(" ");
+        card.dataset.family, isAnomaly(settings.layout)||isStudy(settings.layout) && settings.layout<47 ? "Marathon" : ""].join(" ");
       const image = new Image();
       image.src = "Prismatic/assets/presets/" + id + ".jpg";
       image.alt = "";

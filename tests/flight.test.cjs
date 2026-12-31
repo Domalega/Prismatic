@@ -61,7 +61,8 @@ test("tour entry points and fallback routes stay in the same app",()=>{
   assert.equal(api.galleryRoute("#show/signal").collection.items.length,12);
   const series=api.galleryRoute("#show/series");
   assert.equal(series.auto,true);
-  assert.equal(series.collection.items.length,16);
+  assert.equal(series.collection.items.length,20);
+  assert.equal(api.galleryRoute("#show/resonance").collection.items.length,4);
   const tau=api.galleryRoute("#show/tau");
   assert.equal(tau.collection.items[tau.index].id,"undertow");
 });

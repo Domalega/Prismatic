@@ -44,10 +44,9 @@ function sceneZip(files) {
   return new Blob([...local,...central,end.buffer],{type:"application/zip"});
 }
 
-// Read only the editable JSON in our own uncompressed archive. Never run or
-// extract scripts supplied in a file opened by the user.
-async function readSceneFile(file) {
-  if(file.size>144*1024*1024) throw Error("Файл больше 144 МБ.");
+// Read only an expected JSON member. Never extract or execute imported scripts.
+async function readArchiveData(file,member,maxBytes=144*1024*1024) {
+  if(file.size>maxBytes) throw Error("Файл больше "+(maxBytes/1048576)+" МБ.");
   let bytes=new Uint8Array(await file.arrayBuffer());
   const decoder=new TextDecoder();
   if(file.name.toLowerCase().endsWith(".zip")) {
@@ -59,16 +58,20 @@ async function readSceneFile(file) {
       const start=nameEnd+view.getUint16(i+28,true);
       if(start+length>bytes.length) break;
       const name=decoder.decode(bytes.subarray(i+30,nameEnd));
-      if(name.endsWith("/scene.json") && view.getUint16(i+8,true)===0) {
+      if(name.endsWith("/"+member) && view.getUint16(i+8,true)===0) {
         data=bytes.subarray(start,start+length);
         break;
       }
       i=start+length;
     }
-    if(!data) throw Error("Выберите архив Prismatic или распакованный scene.json.");
+    if(!data) throw Error("Нужен архив Prismatic с файлом "+member+".");
     bytes=data;
   }
-  const doc=JSON.parse(decoder.decode(bytes));
+  return JSON.parse(decoder.decode(bytes));
+}
+
+async function readSceneFile(file) {
+  const doc=await readArchiveData(file,"scene.json");
   if(doc?.format!=="prismatic-scene-v1" || !Number.isInteger(doc.settings?.layout) ||
      !layouts[doc.settings.layout] || !Array.isArray(doc.layers) || typeof doc.name!=="string")
     throw Error("Нужна сцена Prismatic.");
@@ -157,6 +160,7 @@ function createSignalPlaylist(scenes,select,prepare,fade,random=Math.random){
     if(queue.at(-1)===current)[queue[0],queue[queue.length-1]]=[queue.at(-1),queue[0]];
   }
   return {
+    get progress(){return seconds/duration;},
     configure(values,manualIndex){
       const nextMode=values.cycle,d=Math.max(20,Math.min(900,values.duration));
       if(manualIndex>=0 || nextMode!==mode || d!==duration || values.transition!==transition){
@@ -192,6 +196,44 @@ function createSignalPlaylist(scenes,select,prepare,fade,random=Math.random){
       select(scenes[current]);
     },
   };
+}
+
+function seriesProject(scenes) {
+  const project={title:"Prismatic // Сигнал 02 · Интерактив",type:"web",file:"index.html",preview:"preview.jpg",
+    contentrating:"Everyone",tags:["Sci-Fi","Abstract"],
+    description:`Интерактивных сцен в коллекции — ${scenes.length}. Ведите курсор, удерживайте кнопку для усиления импульса или потяните для вращения. Выберите готовый путь, смену сцен и реакцию на звук.`,
+    general:{supportsaudioprocessing:true,properties:{
+      ...signalProperties(),
+      ...playlistProperties(),
+      scene:{type:"combo",text:"Сцена",value:scenes[0].id,order:0,
+      options:scenes.map(p=>({label:p.name,value:p.id}))}}}};
+  const props=project.general.properties;
+  props.palette={type:"combo",text:"Цветовая схема",order:1,value:"original",options:[
+    {label:"Исходная палитра сцены",value:"original"},{label:"Свои цвета",value:"custom"},
+    ...Object.entries(paletteNames).map(([value,label])=>({value,label}))]};
+  let order=2;
+  function slider(key,label,auto=false){
+    const [name,min,max]=ranges[key];
+    const initial=auto?min-1:scenes[0].settings[key];
+    props[key.toLowerCase()]={type:"slider",text:label||name,
+      min:auto?initial:min,max,value:initial,precision:0,order:order++};
+  }
+  slider("dirt",null,true);
+  slider("grain",null,true);
+  slider("brightness");
+  props.monochrome={type:"bool",text:"Чёрно-белый режим",value:false,order:order++};
+  for(const [key,text] of Object.entries(colors)){
+    props["custom"+key]={type:"color",text,value:rgb(colorValues(palettes.Ash)[key]).join(" "),
+      condition:"palette.value == 'custom'",order:order++};
+  }
+  slider("speed");
+  slider("spin");
+  props.markings={type:"bool",text:"Надписи и маркировка",value:true,order:order++};
+  slider("markSeed","Вариант надписей",true);
+  slider("markCount","Количество блоков");
+  slider("markSize","Размер надписей");
+  slider("markOpacity","Непрозрачность надписей");
+  return project;
 }
 
 function sceneProject(title,settings) {
@@ -239,6 +281,19 @@ function signalControls(scenes,home) {
           selected[key]="#"+channels.map(c=>Math.round(c*255).toString(16).padStart(2,"0")).join("");
       }
     }
+    if(properties.profiles){
+      // The project carries per-scene settings. A separate switch lets the
+      // user override them without losing the originals or any drawn paths.
+      const inputs=selected.profiles?signalProperties(pose.guide):Object.fromEntries(
+        Object.entries(selected).map(([key,value])=>[key,{value}]));
+      signalInput.configure(inputs);
+      signalSpectrum?.configure(inputs);
+      if(selected.profiles){
+        for(const field of [...Object.values(adjustments),"monochrome","markings",...Object.keys(colors)])
+          state[field]=pose[field];
+        return;
+      }
+    }
     for(const [key,field] of Object.entries(adjustments)){
       const value=selected[key];
       const auto=key==="dirt" || key==="grain" || key==="markseed";
@@ -257,6 +312,7 @@ function signalControls(scenes,home) {
     if(preset.settings!==pose){
       pose=preset.settings;
       Object.assign(state,pose);
+      state.guide=pose.guide;
       Object.assign(home,{yaw:pose.yaw,pitch:pose.pitch});
       signalInput.reset();
       signalSpectrum?.clear();
@@ -363,6 +419,7 @@ function sceneScript(project,scene,signalScenes) {
   }
   if(isSignal(layout)) functions.flightView=flightView;
   if(layout===38 || signalScenes)functions.createMercury=createMercury;
+  if(layout===50 || signalScenes?.some(p=>p.settings.layout===50))functions.createClavier=createClavier;
   if(flightModel(state)) {
     values.wearGLSL=wearGLSL;
     Object.assign(functions,{flightMesh,flightView,flightLights,createShipPass});
@@ -382,7 +439,7 @@ function sceneScript(project,scene,signalScenes) {
     Object.assign(values,{signalScenes,signalFragments,studyFragments,wearGLSL,plasticGLSL});
     if(signalScenes.some(p=>isAnomaly(p.settings.layout) && !isSignal(p.settings.layout)))
       values.anomalyFragment=anomalyFragment;
-    Object.assign(functions,{flightMesh,flightView,flightLights,createShipPass,marathonMesh,
+    Object.assign(functions,{signalProperties,flightMesh,flightView,flightLights,createShipPass,marathonMesh,
       packLabel,packSurface,createPackPass,createScenery,sceneryMesh});
   }
   const data=Object.entries(values).map(([name,value])=>"const "+name+"="+JSON.stringify(value)+";");
@@ -396,6 +453,12 @@ function sceneScript(project,scene,signalScenes) {
     'const graphics=createGraphics($("graphics"),true,layers);',
     'const meshLibrary=new Map();',
     'playScene('+(signalScenes?'signalScenes':'')+').catch(error=>showRenderError(error.message));'].join("\n");
+}
+
+function wallpaperHTML(){
+  return '<!doctype html><html lang="ru"><meta charset="utf-8">'+
+    '<style>body{margin:0;overflow:hidden;background:#08080b;color:white}canvas{position:absolute;inset:0;width:100%;height:100%}#error{position:relative}</style>'+
+    '<canvas id="art"></canvas><canvas id="graphics"></canvas><div id="error" hidden></div><script src="scene.js"></script></html>';
 }
 
 function wallpaperArchive(title,source={state,time,orbit,brush,graphics}) {
@@ -414,12 +477,9 @@ function wallpaperArchive(title,source={state,time,orbit,brush,graphics}) {
     exporter.draw(preview.width,preview.height,time,viewSettings(state,time,orbit));
     const jpg=graphics.composite(preview).toDataURL("image/jpeg",.92);
     const folder="Prismatic - "+title.replace(/[\\/:*?"<>|\x00-\x1f]/g,"-").replace(/[. ]+$/,"");
-    const html='<!doctype html><html lang="ru"><meta charset="utf-8">'+
-      '<style>body{margin:0;overflow:hidden;background:#08080b;color:white}canvas{position:absolute;inset:0;width:100%;height:100%}#error{position:relative}</style>'+
-      '<canvas id="art"></canvas><canvas id="graphics"></canvas><div id="error" hidden></div><script src="scene.js"></script></html>';
     return {folder,blob:sceneZip({
       [folder+"/project.json"]:JSON.stringify(project,null,2),
-      [folder+"/index.html"]:html,
+      [folder+"/index.html"]:wallpaperHTML(),
       [folder+"/scene.json"]:JSON.stringify(scene),
       [folder+"/scene.js"]:sceneScript(project,scene),
       [folder+"/preview.jpg"]:Uint8Array.from(atob(jpg.split(",")[1]),c=>c.charCodeAt(0)),

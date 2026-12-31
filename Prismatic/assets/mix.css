@@ -1,0 +1,96 @@
+#mix {
+  width:min(1130px,96vw); max-width:none; height:min(850px,93dvh); max-height:none;
+  padding:0; border:1px solid #ffffff24; border-radius:18px; color:var(--text);
+  background:#13141b; box-shadow:0 24px 90px #03040ad9; overflow:hidden;
+}
+#mix[open] { display:grid; grid-template-rows:auto minmax(0,1fr) auto }
+#mix::backdrop { background:#060611c9 }
+#mix :is(header,footer) { display:flex; align-items:center; gap:10px; padding:16px 22px }
+#mix header { border-bottom:1px solid var(--border) }
+#mix footer { border-top:1px solid var(--border); background:#191a23 }
+#mix header > div,.mix-message { margin-right:auto }
+#mix h2 { font-size:21px; letter-spacing:-.03em }
+#mix h3 { font-size:14px; margin-right:auto }
+#mix p,#mixStatus { font-size:13px; color:var(--muted) }
+#mixStatus.warn { color:#ffbb94 }
+.mix-body { display:grid; grid-template-columns:1fr 320px; min-height:0 }
+.mix-body section { padding:18px 22px; overflow:auto; scrollbar-width:thin; overscroll-behavior:contain }
+.mix-row { display:flex; align-items:center; gap:6px; justify-content:space-between }
+.mix-row .button { padding:5px 10px; min-height:30px }
+.mix-message { display:flex; gap:8px; align-items:center }
+#mixUndo { color:var(--accent); border:0; background:none; padding:4px; font-size:13px }
+.mix-switch { margin-bottom:16px; flex-wrap:wrap }
+.mix-switch div { padding:3px; border-radius:9px; background:#08090e; display:flex }
+.mix-switch [aria-pressed] { border:0; border-radius:6px; background:none; font-size:13px; padding:7px 12px }
+.mix-switch [aria-pressed=true] { background:#433968; color:white }
+#mixLibrary h3 { margin:18px 0 10px }
+#mixLibrary p { line-height:1.55 }
+#mixLibrary article { display:flex; align-items:center; gap:10px; padding:10px; margin:8px 0;
+  background:#1b1d28; border-radius:10px; border:1px solid #ffffff0f; flex-wrap:wrap }
+#mixLibrary article > div { flex:1; min-width:130px; overflow-wrap:anywhere }
+#mixLibrary strong { font-size:14px }
+#mixLibrary img { width:82px; height:58px; object-fit:cover; border-radius:6px }
+#mixLibrary button { min-height:32px; padding:4px 9px }
+#mixLibrary [data-remove] { color:#ffc0bd }
+#mixCards { display:grid; grid-template-columns:repeat(auto-fill,minmax(149px,1fr)); gap:14px 12px; margin:14px 0 }
+#mixCards button { position:relative; border:none; padding:0; background:none; text-align:left; display:grid;
+  min-width:0; font-size:13px; font-weight:600; border-radius:8px }
+#mixCards img { width:100%; aspect-ratio:16/9; object-fit:cover; border-radius:8px; margin-bottom:6px; opacity:.79 }
+#mixCards button:is(:hover,[aria-pressed=true]) img { opacity:1; outline:2px solid var(--accent) }
+#mixCards button::after { content:attr(data-rank); position:absolute; top:7px; right:7px; background:#0b0c13cf;
+  color:#fff; font-weight:700; font-size:13px; border:1px solid #ffffff40; border-radius:50%;
+  width:24px; height:24px; display:grid; place-items:center }
+#mixCards [aria-pressed=true]::after { background:var(--accent); color:#121125; border-color:transparent }
+.mix-sidebar { display:flex; flex-direction:column; gap:10px; border-left:1px solid var(--border); background:#191a23; font-size:13px }
+#mixName,#mixMode { background:#101118; border:1px solid #383a4b; border-radius:7px; padding:8px; color:inherit }
+#mixMode { width:55% }
+#mixTiming input[type=checkbox] { width:16px; height:16px }
+#mixCards button { scroll-margin-block:14px }
+#tune #showFPS { width:40% }
+#series { display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.player-caption { min-width:0 }
+@media(min-width:1050px) and (max-height:840px) {
+  #mixCards { gap:8px 12px }
+  #mixCards img { aspect-ratio:2.1 }
+  .mix-body section { padding:12px 18px }
+}
+#mixSeconds { width:100%; margin:8px 0; height:18px; appearance:auto }
+#mix input { accent-color:var(--accent) }
+#mixInterval { color:var(--accent); background:none; text-align:right }
+#mixTotal { margin-top:4px; padding-top:14px; border-top:1px solid var(--border); width:100% }
+#mixOrder { list-style:none; margin:0; padding:0; overflow:auto; min-height:56px; scrollbar-width:thin; flex:1 }
+#mixOrder:empty { display:none }
+#mixOrder li { display:flex; align-items:center; gap:1px; border-top:1px solid #ffffff0f; padding:4px 0 }
+#mixOrder li.drag-over { border-top-color:var(--accent) }
+#mixOrder img { width:40px; height:32px; border-radius:5px; object-fit:cover; cursor:grab }
+#mixOrder button { background:none; border:none; padding:5px; border-radius:6px; min-width:27px; min-height:32px }
+#mixOrder button:first-of-type { flex:1; text-align:left; font-size:12px; line-height:1.2; padding-left:7px }
+#mixOrder button:enabled:hover { background:#ffffff0d; color:var(--accent) }
+#player.assembling #backGallery { background:#28253c; color:#ded6ff }
+#tune #showPalette { max-width:67%; font-size:13px }
+#showSwatches { height:6px; display:flex; border-radius:3px; overflow:hidden }
+#showSwatches span { flex:1 }
+#tune #restoreScene { background:none; color:#ccc4ee; font-weight:400; min-height:28px; font-size:12px }
+@media(max-width:770px), (max-height:530px) {
+  #mix { width:100vw; height:100dvh; border:0; border-radius:0 }
+  #mix :is(header,footer) { padding:10px 12px; gap:6px }
+  #mix header p { display:none }
+  #mixLibrary article { display:grid; grid-template-columns:60px minmax(0,1fr) auto; gap:6px }
+  #mixLibrary article > div { min-width:0 }
+  #mixLibrary img { width:60px; height:48px }
+  #mixLibrary [data-remove] { grid-column:3; grid-row:1; align-self:end }
+  #mixLibrary button:has(+ [data-remove]) { align-self:start; margin-bottom:36px; grid-column:3; grid-row:1 }
+  #mixLibrary article:has([data-remove]) > div { grid-column:2; grid-row:1 }
+  #mixLibrary article:has([data-remove]) img { grid-column:1; grid-row:1 }
+  #mix h2 { font-size:16px }
+  #mixCards { grid-template-columns:repeat(auto-fill,minmax(126px,1fr)) }
+  .mix-body { display:block; overflow:auto; overscroll-behavior:contain }
+  .mix-body section { overflow:visible; padding:12px }
+  .mix-sidebar { border-left:0 }
+  #mixOrder { flex:none; max-height:40dvh }
+  #mix footer { flex-wrap:wrap }
+  .mix-message { width:100% }
+  #mixStatus { font-size:12px }
+  #mix footer button { flex:auto }
+  #mix .button { padding-inline:8px }
+}

@@ -3,7 +3,8 @@
 // Browser-only index. A preset has one primary shelf. Studio search may
 // additionally match related families such as space or product design.
 const catalogGroups = [
-  ["signal","Сигнал 02",l=>isSignal(l)||isStudy(l)],
+  ["resonance","Резонанс",l=>isStudy(l)&&l>=47],
+  ["signal","Сигнал 02",l=>isSignal(l)||isStudy(l)&&l<47],
   ["tau","Тау Кита",l=>isAnomaly(l)&&!isSignal(l)],
   ["space","Космос",(l,s)=>flightModel(s)&&!isAnomaly(l)],
   ["pack","Упаковка",l=>isPackage(l)&&!isStudy(l)],
@@ -18,7 +19,7 @@ const catalogGroups = [
 const collections = [
   {id:"all",name:"Все",items:catalogGroups.flatMap(g=>g.items)},
   ...catalogGroups,
-  {id:"series",name:"Обе серии",items:["signal","tau"].flatMap(id=>catalogGroups.find(g=>g.id===id).items)},
+  {id:"series",name:"Интерактивные",items:["signal","tau","resonance"].flatMap(id=>catalogGroups.find(g=>g.id===id).items)},
 ];
 
 function galleryRoute(hash) {

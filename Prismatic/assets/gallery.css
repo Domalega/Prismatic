@@ -8,6 +8,17 @@
   padding:0 clamp(16px,4vw,86px) 6vh }
 #gallery header { display:flex; align-items:center; gap:9px; padding:24px 0 16px }
 #gallery .brand { margin-right:auto }
+#galleryTitle { font-size:21px; letter-spacing:-.7px }
+.gallery-search { position:relative; width:clamp(170px,22vw,360px) }
+#gallerySearch { width:100%; min-height:36px; border:1px solid var(--border-strong); color:inherit;
+  background:#191b24; padding:6px 12px; border-radius:9px; font-size:13px }
+.gallery-search kbd { position:absolute; right:8px; top:7px; color:var(--muted); line-height:20px; font-size:12px;
+  border:1px solid var(--border-strong); padding:0 6px; border-radius:4px; pointer-events:none }
+#gallerySearch:is(:focus,:not(:placeholder-shown)) + kbd { display:none }
+#gallerySearch::placeholder { color:#a5a6bb }
+#gallery #liveCards { padding:7px 10px }
+#liveCards[aria-pressed=true] { border-color:#a998ff66; color:#d5c9ff; background:#28253d }
+#galleryEmpty { display:grid; gap:14px; justify-items:center; padding:38px 0 }
 #galleryCount { color:var(--muted); font:14px Consolas,monospace }
 #collections { display:flex; gap:6px; overflow-x:auto; scrollbar-width:thin;
   padding:10px 0 16px; background:#101116; position:sticky; top:0; z-index:1 }
@@ -17,7 +28,7 @@
 #collections [aria-pressed=true] { color:#151326; background:var(--accent) }
 #interactiveSet { display:flex; align-items:center; flex-wrap:wrap; gap:10px;
   padding:18px 22px; margin:4px 0 16px; border:1px solid #ffffff20; border-radius:12px;
-  background:linear-gradient(100deg,#191832 5%,#181922e8 63%,#15162099),url(presets/suspend.jpg) right 54% / auto 240% no-repeat }
+  background:linear-gradient(100deg,#191832 5%,#181922e8 57%,#15162083),url(presets/lightguide.jpg) right 54% / auto 310% no-repeat }
 #interactiveSet div { flex:1 1 300px }
 #interactiveSet strong { font-size:19px }
 #interactiveSet p { color:#ceccdd; margin:5px 0 0; font-size:13px; line-height:1.45 }
@@ -31,12 +42,21 @@
 }
 #galleryGrid { display:grid; gap:24px 18px; grid-template-columns:repeat(auto-fill,minmax(min(100%,275px),1fr));
   padding:10px 0 }
-#galleryGrid button { background:none; border:none; display:grid; text-align:left; padding:0;
+#galleryGrid article { position:relative; min-width:0; scroll-margin-top:78px }
+#galleryGrid [data-scene] { width:100%; background:none; border:none; display:grid; text-align:left; padding:0;
   scroll-margin-top:78px; border-radius:10px }
-#galleryGrid img { width:100%; aspect-ratio:16/9; border-radius:10px; outline:1px solid #ffffff17; object-fit:cover }
-#galleryGrid button:hover img { outline:2px solid var(--accent) }
+.card-frame { position:relative; display:block; aspect-ratio:16/9; outline:1px solid #ffffff17; border-radius:10px; overflow:hidden }
+#galleryGrid img,.card-preview { display:block; width:100%; height:100%; object-fit:cover; position:absolute; inset:0 }
+.card-preview { pointer-events:none; animation:appearCard .23s ease-out }
+@keyframes appearCard { from{opacity:0} to{opacity:1} }
+#galleryGrid button:hover .card-frame { outline:2px solid var(--accent) }
 #galleryGrid strong { font-size:16px; margin:10px 0 2px; font-weight:600 }
 #galleryGrid small { color:var(--muted); font-size:12px }
+#galleryGrid [data-include] { background:#21232e; border:1px solid #ffffff1a; border-radius:50%;
+  position:absolute; right:1px; bottom:5px; width:31px; height:31px; font-size:19px; line-height:1 }
+#galleryGrid [data-include]:hover { color:var(--accent); border-color:currentColor }
+#galleryGrid [data-include][aria-pressed=true] { background:var(--accent); color:#191628; font-size:15px }
+#galleryGrid article:has([data-include]) :is(strong,small) { padding-right:38px }
 #player { color:#fafafd; display:flex; flex-direction:column; justify-content:space-between; user-select:none;
   outline:none; --pad:clamp(16px,4vw,76px); text-shadow:0 1px 5px #000b }
 #player button { background:none; color:inherit; border:0; font-size:14px; font-weight:600;
@@ -53,6 +73,16 @@
   padding:0 24px; border-radius:0 0 10px 10px; transition:opacity .2s; background:#14141fec }
 #player #restoreControls:is(:hover,:focus-visible), #player.peek #restoreControls { opacity:1 }
 #player.quiet > div { opacity:0; pointer-events:none }
+#clipBar { position:absolute; z-index:2; left:50%; top:12px; transform:translateX(-50%); display:flex;
+  align-items:center; background:#101019ef; border:1px solid #ffffff36; padding:2px 6px 2px 12px;
+  font-variant-numeric:tabular-nums; white-space:nowrap; border-radius:12px }
+#clipClock { color:#fff; font-size:13px; background:none; padding:0 6px; min-width:0 }
+#clipBar::before { content:""; width:9px; height:9px; border-radius:50%; background:#ff654d }
+#player #clipBar button { font-size:12px; padding:3px 8px; min-height:32px; min-width:28px }
+#player #clipFinish { color:var(--accent) }
+#player:has(#clipBar:not([hidden])) #restoreControls { display:none }
+#tune #clipTools { display:grid; gap:9px; padding-top:10px; border-top:1px solid var(--border-strong) }
+#tune #clipDuration { width:42% }
 body.browsing #graphics { transition:opacity .25s }
 body.browsing .toast { pointer-events:none; top:66px; bottom:auto }
 body.browsing:has(#player:not([hidden],.idle,.quiet) #gesture:not([hidden])) #graphics { opacity:.15 }
@@ -83,7 +113,7 @@ body.browsing:has(#player:not([hidden],.idle,.quiet) #gesture:not([hidden])) #gr
   border:1px solid #fff9; pointer-events:none }
 #film button:nth-last-child(-n+5) img { left:auto; right:0 }
 @media(hover:hover) { #film button:hover img { opacity:1 } }
-#tune { position:absolute; bottom:calc(100% - 60px); right:var(--pad); width:min(290px,90vw);
+#tune { position:absolute; bottom:calc(100% - 60px); right:var(--pad); width:min(316px,94vw);
   padding:15px; background:#11121afa; border:1px solid var(--border-strong); border-radius:12px;
   display:grid; gap:12px; max-height:calc(100dvh - 220px); overflow:auto; font-size:13px }
 #tune label { display:flex; align-items:center; justify-content:space-between }
@@ -91,12 +121,23 @@ body.browsing:has(#player:not([hidden],.idle,.quiet) #gesture:not([hidden])) #gr
 #tune input[type=range] { width:100%; margin:0; appearance:auto; height:18px }
 #tune output { color:var(--accent); background:none; font-size:13px; text-align:right }
 #tune button { background:#343148 }
-#tuneModes { display:grid; grid-template-columns:repeat(4,1fr); background:#08090e; border-radius:9px; padding:3px }
+#tuneModes { display:grid; grid-auto-flow:column; grid-auto-columns:1fr; position:sticky; top:0; z-index:1; background:#08090e; border-radius:9px; padding:3px }
 #tuneModes button { min-height:32px; padding:4px; background:none; color:#bfbed1; font-size:13px }
 #tuneModes button[aria-pressed=true] { color:#181521; background:#c1b5ff; text-shadow:none }
 .tune-page,#responseTuning { display:grid; gap:10px }
 .tune-page small { font-size:12px; line-height:1.45; color:#bdbccf }
 #levelPreview { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; padding-top:4px }
+#soundTest { display:grid; gap:9px; background:#0b0c13; padding:10px; border-radius:8px; min-width:0 }
+#soundTest div { display:flex; gap:5px }
+#tune #soundTest button { min-height:32px; flex:auto; font-size:12px; padding:4px 8px }
+#tune #closeTrack { background:#211f32 }
+#testTrack { width:100%; min-width:0; height:36px }
+#tune #trackStatus { overflow:hidden; white-space:nowrap; text-overflow:ellipsis }
+#soundTest #spectrumChart { height:40px; gap:2px; align-items:flex-end }
+#spectrumChart i { flex:1; height:100%; border-radius:2px; background:#ffbe83; transform-origin:bottom; transform:scaleY(.04) }
+#spectrumChart i:nth-child(n+9) { background:#ae9afe }
+#spectrumChart i:nth-child(n+23) { background:#97ecde }
+.tune-page,#tune { min-width:0 }
 #levelPreview span { font:11px Consolas,monospace; text-transform:uppercase; color:#d5caff }
 #levelPreview span::after { content:""; display:block; height:4px; border-radius:2px; margin-top:5px;
   background:linear-gradient(to right,#c1b5ff var(--level,0%),#363544 var(--level,0%)) }
@@ -122,12 +163,29 @@ body.browsing:has(#player:not([hidden],.idle,.quiet) #gesture:not([hidden])) #gr
 #tune #removeGuide { font-weight:normal; color:#d5caff; font-size:12px; background:none; min-height:24px }
 #tune #pathStatus { color:#ffcb86 }
 @media(max-width:850px) {
-  .player-controls { grid-template-columns:1fr auto; gap:6px; padding-top:48px }
+  .player-controls { grid-template-columns:minmax(0,1fr) auto; gap:6px; padding-top:48px }
   .player-caption { grid-column:1/-1 }
   .transport,.player-tools { gap:0 }
   #player button { min-width:31px; padding:5px; font-size:13px }
   #tune { bottom:calc(100% - 36px); max-height:calc(100dvh - 270px) }
-  #film img { display:none }
+  #film { min-width:0; max-width:100%; overflow-x:auto; scrollbar-width:none; touch-action:pan-x;
+    overscroll-behavior:contain; padding:2px; gap:5px }
+  #player #film button { padding:0; min-height:36px; min-width:52px; max-width:96px; border-radius:5px;
+    overflow:hidden; background:#161725 }
+  #film img { inset:0; border:0; opacity:.55; width:100%; height:100%; object-fit:cover }
+  #film button[aria-current=true] img { opacity:1 }
+  #film button[aria-current=true] { outline:2px solid #c1b5ff }
+  #film button::after { position:absolute; bottom:0; width:100%; background:transparent }
+  #tune { overscroll-behavior:contain; touch-action:pan-y }
+  #player #tuneModes button { min-width:0; padding:4px 1px; font-size:12px }
+}
+@media(max-width:690px) {
+  #gallery header { flex-wrap:wrap }
+  .gallery-search { width:100%; order:2 }
+  #galleryCount { display:none }
+  .gallery-search kbd { display:none }
+  #gallery .brand { gap:5px }
+  #gallery #liveCards { padding-inline:7px }
 }
 @media(max-width:520px) {
   #gallery header { gap:6px; padding:14px 0 6px }
@@ -141,8 +199,13 @@ body.browsing:has(#player:not([hidden],.idle,.quiet) #gesture:not([hidden])) #gr
   #gallery .brand img { display:none }
   #player .player-top button { padding:3px; font-size:12px }
   .player-top :is(#captureFrame,#hideControls) { margin-right:2px }
-  .player-controls { grid-template-columns:1fr }
+  .player-controls { grid-template-columns:minmax(0,1fr) }
   .player-tools { justify-self:start }
+  #tune { bottom:calc(100% - 44px); max-height:calc(100dvh - 294px) }
+}
+@media(max-width:440px) {
+  #gallery #liveCards { order:3 }
+  .gallery-search { flex:1 1 calc(100% - 50px) }
 }
 @media(max-height:490px) {
   .player-top,.player-controls { padding-block:4px; gap:2px }

@@ -68,6 +68,10 @@ function createSignalPilot(){
       case 43:return [.24*sin(a),.24*sin(2*a-.4)];
       case 44:return [.27*sin(2*a),.245*cos(a)];
       case 45:return [.266*sin(a),.21*sin(3*a+.3)];
+      case 47:return [.29*cos(a),.27*sin(a+.38)];
+      case 48:return [.26*cos(a),.23*sin(2*a)];
+      case 49:return [.29*sin(a),-.19*cos(a+.44)];
+      case 50:return [.43*cos(a),-.18*cos(a)+.045*sin(3*a)];
       default:return [.28*cos(a),.202*sin(2*a)-.05];
     }
   }

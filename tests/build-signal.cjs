@@ -3,14 +3,14 @@ const {chromium}=require("playwright"),fs=require("node:fs"),path=require("node:
 // download. Preserve the editable scene, folder, and original preview bytes.
 async function buildArchives(page,root,dir,options,portable){
   const Zip=require("jszip");
-  const output=path.dirname(dir);
+  const output=path.join(root,"wallpapers");
   const bundle=new Zip();
   // The working copy keeps its listing. The portable ZIP can safely
   // coexist with it in myprojects and has no Workshop association.
   const folderName=path.basename(dir)+" Interactive/";
   bundle.file(folderName+"project.json",JSON.stringify(portable.project,null,2),{createFolders:false});
   bundle.file(folderName+"scene.js",portable.code,{createFolders:false});
-  bundle.file(folderName+"index.html",fs.readFileSync(path.join(dir,"index.html")),{createFolders:false});
+  bundle.file(folderName+"index.html",fs.readFileSync(path.join(dir,"index.html"),"utf8").replace('lang="en"','lang="ru"'),{createFolders:false});
   bundle.file(folderName+"preview.jpg",Buffer.from(portable.cover.split(",")[1],"base64"),{createFolders:false});
   const pending=new Map();
   pending.set(path.join(output,"signal-02.zip"),await bundle.generateAsync({type:"nodebuffer",compression:"DEFLATE"}));
@@ -20,7 +20,39 @@ async function buildArchives(page,root,dir,options,portable){
   testPage.on("pageerror",e=>errors.push(e.message));
   for(const {value:id} of options){
     const file=path.join(output,id+".zip");
-    const zip=await Zip.loadAsync(fs.readFileSync(file),{checkCRC32:true});
+    const snapshot={lightguide:2,ferro:2,ecliptic:5.7,clavier:6}[id];
+    if(snapshot!==undefined){
+      const {still,thumb,bytes}=await page.evaluate(async({id,t})=>{
+        const preset=presets.find(p=>p.id===id);
+        const state=mixSettings(preset);
+        const canvas=document.createElement("canvas");
+        const render=createRenderer(canvas,brush);
+        let still,thumb;
+        try{
+          render.draw(1920,1080,t,state);
+          if(render.gl.getError())throw Error("Render error "+id);
+          still=canvas.toDataURL("image/jpeg",.95);
+          const small=document.createElement("canvas");
+          small.width=480;small.height=270;
+          const ctx=small.getContext("2d");
+          ctx.imageSmoothingQuality="high";
+          ctx.drawImage(canvas,0,0,480,270);
+          thumb=small.toDataURL("image/jpeg",.94);
+        }finally{render.dispose();}
+        const {blob}=wallpaperArchive(preset.name,{state,time:t,orbit:0,brush,graphics});
+        const bytes=await new Promise(resolve=>{
+          const reader=new FileReader();
+          reader.onload=()=>resolve(reader.result);
+          reader.readAsDataURL(blob);
+        });
+        return {still,thumb,bytes};
+      },{id,t:snapshot});
+      const fromURL=data=>Buffer.from(data.split(",")[1],"base64");
+      pending.set(file,fromURL(bytes));
+      pending.set(path.join(output,id+".jpg"),fromURL(still));
+      pending.set(path.join(root,"Prismatic","assets","presets",id+".jpg"),fromURL(thumb));
+    }
+    const zip=await Zip.loadAsync(pending.get(file)??fs.readFileSync(file),{checkCRC32:true});
     const source=zip.file(/\/scene\.json$/)[0];
     const scene=JSON.parse(await source.async("string"));
     const folder=source.name.slice(0,-"scene.json".length);
@@ -48,96 +80,73 @@ async function buildArchives(page,root,dir,options,portable){
   }
   await testPage.close();
   for(const [file,bytes] of pending)fs.writeFileSync(file,bytes);
-  console.log("Built",pending.size,"ZIPs");
+  console.log("Built",options.length+1,"ZIPs");
 }
 (async()=>{
   const browser=await chromium.launch({channel:"chrome"});
   try {
     const page=await browser.newPage({viewport:{width:960,height:540}});
     const root=path.resolve(__dirname,"..");
-    const dir=path.join(root,"wallpapers","Prismatic - Signal 02");
+    // Building the public downloads must leave the author's linked project alone.
+    const parent=process.argv.includes("--archives")?
+      fs.mkdtempSync(path.join(require("node:os").tmpdir(),"prismatic-build-")):path.join(root,"wallpapers");
+    const dir=path.join(parent,"Prismatic - Signal 02");
     const open=file=>page.goto(pathToFileURL(file).href);
     await open(path.join(root,"index.html"));
     const {project,code,cover,portable}=await page.evaluate(()=>{
       const series=collections.find(g=>g.id==="series").items.map(({id,name,settings})=>({
         id,name,settings:{...base,...settings,density:95,grain:Math.round(settings.grain*1.55),animate:true,autoRandom:false,fps:60}
       }));
-      const scenes=series.filter(p=>isSignal(p.settings.layout) || isStudy(p.settings.layout));
-      const project={title:"Prismatic // Marathon #2",type:"web",file:"index.html",preview:"preview.jpg",
-        contentrating:"Everyone",tags:["Sci-Fi","Game"],
-        description:`Снег летит вверх. В тишине раскрывается корпус корабля. Сигнал повторяется.
-
-[b]PRISMATIC // MARATHON #2[/b]
-12 интерактивных сцен в одних обоях. Выберите «Линьку», «Петлю памяти» или «Узлы тишины» и поверните объект, чтобы рассмотреть его с другой стороны.
-
-[b]Управление[/b]
-Ведите курсор, чтобы притянуть ртуть, раскрыть корпус или выбрать высоту среза. Щёлкните для форсажа, перемотки ленты или волны на воде.
-Потяните с зажатой левой кнопкой, чтобы повернуть модель. Двойной щелчок вернёт исходный ракурс. Реакцию на курсор и вращение можно отключить отдельно.
-
-[b]Настройки[/b]
-29 палитр и собственные цвета. Настройте зерно, износ поверхности, яркость, маркировку, скорость анимации и вращение.
-Для автоматического движения выберите «Авторский путь». Включите смену сцен по порядку или в случайной последовательности. При желании включите «Реакцию на звук». В тишине обычная анимация продолжается.
-
-Неофициальная фанатская работа по мотивам Marathon.`,
-        general:{supportsaudioprocessing:true,properties:{
-          ...signalProperties(),
-          ...playlistProperties(),
-          scene:{type:"combo",text:"Сцена",value:scenes[0].id,order:0,
-          options:scenes.map(p=>({label:p.name,value:p.id}))}}}};
+      const project=seriesProject(series);
       const props=project.general.properties;
-      props.palette={type:"combo",text:"Цветовая схема",order:1,value:"original",options:[
-        {label:"Исходная палитра сцены",value:"original"},{label:"Свои цвета",value:"custom"},
-        ...Object.entries(paletteNames).map(([value,label])=>({value,label}))]};
-      let order=2;
-      function slider(key,label,auto=false){
-        const [name,min,max]=ranges[key];
-        const initial=auto?min-1:scenes[0].settings[key];
-        props[key.toLowerCase()]={type:"slider",text:label||name,
-          min:auto?initial:min,max,value:initial,precision:0,order:order++};
-      }
-      slider("dirt",null,true);
-      slider("grain",null,true);
-      slider("brightness");
-      props.monochrome={type:"bool",text:"Чёрно-белый режим",value:false,order:order++};
-      for(const [key,text] of Object.entries(colors)){
-        props["custom"+key]={type:"color",text,value:rgb(colorValues(palettes.Ash)[key]).join(" "),
-          condition:"palette.value == 'custom'",order:order++};
-      }
-      slider("speed");
-      slider("spin");
-      props.markings={type:"bool",text:"Надписи и маркировка",value:true,order:order++};
-      slider("markSeed","Вариант надписей",true);
-      slider("markCount","Количество блоков");
-      slider("markSize","Размер надписей");
-      slider("markOpacity","Непрозрачность надписей");
-      const start={settings:scenes[0].settings,time:0,orbit:0,warp:"",layers:[]};
-      const code=sceneScript(project,start,scenes);
+      const start={settings:series[0].settings,time:0,orbit:0,warp:"",layers:[]};
       const portable={project:structuredClone(project)};
       portable.project.title="Prismatic // Сигнал 02 · Интерактив";
-      portable.project.description=project.description.replace("[b]PRISMATIC // MARATHON #2[/b]","[b]СИГНАЛ 02 + ТАУ КИТА[/b]")
-        .replace("12 интерактивных","16 интерактивных")
-        .replace("Потяните с зажатой","Удерживайте кнопку для усиления эффекта. Отпустите для запуска.\nПотяните с зажатой");
-      portable.project.general.properties.scene.options=series.map(p=>({label:p.name,value:p.id}));
       portable.code=sceneScript(portable.project,start,series);
+      project.title=`Prismatic // Signal 02 — ${series.length} Interactive Scenes`;
+      project.description=`Draw a trail through liquid metal in Quicksilver, steer the moon over the water in Undertow, or send a ripple through Suspension. Each of the ${series.length} scenes responds differently to your mouse.
+
+[b]Controls[/b]
+Move the pointer to guide the scene. Click for a pulse, or hold still and release for a stronger effect. Drag to rotate the model. Double-click to reset the view.
+
+[b]Playback[/b]
+Choose one scene, cycle through the collection in order, or shuffle without repeats. Enable the built-in motion path for hands-free playback. Moving the mouse takes control again.
+
+[b]Appearance and sound[/b]
+Choose from 29 palettes or mix your own colors. Adjust grain, surface wear, brightness, labels and rotation. Audio response is optional and off by default. No music is included.`;
+      project.tags=["Sci-Fi","Abstract"];
+      const labels={
+        reactive:"Mouse interaction",response:"Response strength (%)",linger:"Return delay (s)",
+        soundmotion:"Audio response",soundgain:"Audio sensitivity (%)",dragrotate:"Drag to rotate",
+        sensitivity:"Rotation sensitivity (%)",pilot:"Idle motion",period:"Motion cycle (s)",
+        impulses:"Pulses along the path",cycle:"Scene order",duration:"Time per scene (s)",
+        transition:"Fade between scenes",scene:"Scene",palette:"Color palette",dirt:"Surface wear",
+        grain:"Film grain",brightness:"Brightness",monochrome:"Monochrome",custombg:"Background",
+        speed:"Animation speed",spin:"Auto rotation (°/s)",markings:"Labels and markings",
+        markseed:"Label variation",markcount:"Label count",marksize:"Label size",markopacity:"Label opacity"
+      };
+      const names={pole:"Pole Position",overcity:"City Above",moult:"Molting",quicksilver:"Quicksilver",
+        updraft:"Updraft",exploded:"Exploded View",blind:"Blind Landing",tomogram:"Tomogram",
+        blindspot:"Blind Spot",feedback:"Feedback Loop",nodes:"Nodes of Silence",suspend:"Suspension",
+        dropout:"Signal Loss",undertow:"Undertow",decoy:"Decoy",bloom:"Bloom",
+        lightguide:"Light Guide",ferro:"Ferrofield",ecliptic:"Ecliptic",clavier:"Clavier"};
+      for(const [key,p] of Object.entries(props)){
+        p.text=labels[key]??(/^customc[1-5]$/.test(key)?"Accent "+key.at(-1):null);
+        if(!p.text)throw Error("Missing label "+key);
+        for(const opt of p.options??[]){
+          opt.label=key==="scene"?names[opt.value]:key==="palette"?
+            ({original:"Scene default",custom:"Custom colors"}[opt.value]??opt.value):
+            ({off:"Off",scene:"Built-in path",ordered:"In order",shuffle:"Shuffle without repeats"})[opt.value];
+          if(!opt.label)throw Error("Missing option "+opt.value);
+        }
+      }
+      const code=sceneScript(project,start,series);
       const canvas=document.createElement("canvas");
       canvas.width=canvas.height=1024;
       const c=canvas.getContext("2d"), artboard=document.createElement("canvas");
       const render=createRenderer(artboard,createBrush(artboard,false,()=>{}));
-      render.draw(1024,1024,1.2,{...scenes.find(p=>p.id==="moult").settings,modelX:0,modelY:0,modelScale:93});
-      c.drawImage(artboard,0,0);
-      const fade=c.createLinearGradient(0,0,0,1024);
-      for(const [at,color] of [[0,"#090509ee"],[.26,"#09050900"],[.63,"#09050900"],[1,"#090509ff"]])fade.addColorStop(at,color);
-      c.fillStyle=fade;c.fillRect(0,0,1024,1024);
-      c.fillStyle="#e1ff16";c.fillRect(50,50,52,52);
-      c.font="bold 44px Arial";c.fillText("PRISMATIC  //  02",126,93);
-      c.font="bold 31px Consolas";c.fillText("12 SCENES",815,89);
-      c.fillStyle="#fffbe9";c.font="1000 171px Arial Black,Arial";c.fillText("MARATHON",40,919,944);
-      c.fillStyle="#e1ff16";c.fillRect(51,952,735,13);
-      for(let x=805;x<976;x+=9)c.fillRect(x,949,x%4+2,20);
-      const cover=canvas.toDataURL("image/jpeg",.94);
-      // The unlinked edition has its own contact sheet in the WE library.
       c.fillStyle="#0a0a11";c.fillRect(0,0,1024,1024);
-      for(const [i,id,t] of [[0,"quicksilver",5],[1,"undertow",.1],[2,"nodes",3.3]]){
+      for(const [i,id,t] of [[0,"lightguide",2],[1,"ferro",2],[2,"ecliptic",5.7]]){
         const preset=series.find(p=>p.id===id);
         render.draw(680,1024,t,{...preset.settings,modelX:0,modelY:0});
         c.drawImage(artboard,174,88,332,848,6+i*340,88,332,848);
@@ -146,14 +155,14 @@ async function buildArchives(page,root,dir,options,portable){
       c.fillStyle="#caff16";c.fillRect(0,0,1024,88);
       c.fillStyle="#0a0a11";c.font="900 45px Arial Black,Arial";
       c.fillText("PRISMATIC",30,61);
-      c.font="bold 34px Consolas";c.fillText("INTERACTIVE / 16",674,56,320);
+      c.font="bold 34px Consolas";c.fillText("INTERACTIVE / "+series.length,674,56,320);
       c.fillStyle="#fff";c.font="900 108px Arial Black,Arial";
       c.fillText("SIGNAL",25,906);
       c.fillStyle="#caff16";c.fillText("02",480,906);
-      c.font="bold 34px Consolas";c.fillText("SIGNAL 02   +   TAU CETI",29,995);
+      c.font="bold 34px Consolas";c.fillText("RESONANCE   /   TAU CETI",29,995);
       for(let x=753;x<995;x+=8)c.fillRect(x,960,2+(x%7)%5,35);
       portable.cover=canvas.toDataURL("image/jpeg",.94);
-      return {project,code,portable,cover};
+      return {project,code,portable,cover:portable.cover};
     });
     fs.mkdirSync(dir,{recursive:true});
     const metadata=path.join(dir,"project.json");
@@ -164,7 +173,7 @@ async function buildArchives(page,root,dir,options,portable){
     fs.writeFileSync(path.join(dir,"preview.jpg"),Buffer.from(cover.split(",")[1],"base64"));
     fs.writeFileSync(path.join(dir,"project.json"),JSON.stringify(project,null,2));
     fs.writeFileSync(path.join(dir,"scene.js"),code);
-    fs.writeFileSync(path.join(dir,"index.html"),'<!doctype html><html lang="ru"><meta charset="utf-8"><style>body{margin:0;overflow:hidden;background:#08080b;color:white}canvas{position:absolute;inset:0;width:100%;height:100%}#error{position:relative}</style><canvas id="art"></canvas><canvas id="graphics"></canvas><div id="error" hidden></div><script src="scene.js"></script></html>');
+    fs.writeFileSync(path.join(dir,"index.html"),'<!doctype html><html lang="en"><meta charset="utf-8"><style>body{margin:0;overflow:hidden;background:#08080b;color:white}canvas{position:absolute;inset:0;width:100%;height:100%}#error{position:relative}</style><canvas id="art"></canvas><canvas id="graphics"></canvas><div id="error" hidden></div><script src="scene.js"></script></html>');
     const errors=[];
     page.on("pageerror",e=>errors.push(e.message));
     await open(path.join(dir,"index.html"));

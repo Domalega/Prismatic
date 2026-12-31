@@ -48,12 +48,16 @@ const layouts = [
   "Петля памяти",
   "Узлы тишины",
   "Взвесь",
+  "Световод",
+  "Феррополе",
+  "Эклиптика",
+  "Клавесин",
 ];
 const layoutIds = layouts.flatMap((name, i) => name ? [i] : []);
 const anomalyModels = {31:2, 32:3, 33:4, 34:5, 35:4, 36:3, 37:2, 38:5, 39:2, 40:5, 41:4, 42:3};
 const isAnomaly = layout => Object.hasOwn(anomalyModels, layout);
 const isSignal = layout => layout >= 35 && isAnomaly(layout);
-const isStudy = layout => layout >= 43 && layout <= 46;
+const isStudy = layout => layout >= 43 && layout <= 50;
 const supportsFleet = layout => layout <= 20 || isAnomaly(layout);
 const colors = {
   bg: "Фон",
@@ -281,7 +285,7 @@ function sceneId(settings) {
     ? labLayouts[settings.capsuleMode - 1] : settings.layout;
 }
 const isPackage = (layout) => [24, 25, 26, 28, 46, ...labLayouts].includes(layout);
-const isObject = (layout) => (layout >= 21 && layout <= 23) || layout === 27 || (layout>=43 && layout<=45);
+const isObject = (layout) => (layout >= 21 && layout <= 23) || layout === 27 || (layout>=43 && layout<=45) || (layout>=47 && layout<=50);
 // Explicit model choices only affect backgrounds, never the product scenes.
 function flightModel({layout, model, parts}) {
   if (!supportsFleet(layout) || model === 1) return 0;
@@ -336,6 +340,22 @@ const studyPresets = [
     angle:50,x:50,y:50,curve:50,width:50,zoom:50,spin:0,grain:24,gloss:40,relief:77,
     metal:84,kinetic:pose.layout===44 || pose.layout===45,animate:true,autoRandom:false,speed:20,
     dirt:53,markings:true,markSeed:pose.seed*79+pose.layout},
+}));
+const resonancePresets=[
+  {id:"lightguide",layout:47,tag:"Оптическое стекло",yaw:-31,pitch:19,roll:23,seed:18,
+    palette:["#04050e","#24194b","#5950ff","#37ecff","#ff663b","#fff6e2"]},
+  {id:"ferro",layout:48,tag:"Магнитная жидкость",yaw:14,pitch:-9,roll:-17,seed:42,
+    palette:["#e8e4d7","#090b14","#333345","#9098a3","#ff3a12","#fff9e9"]},
+  {id:"ecliptic",layout:49,tag:"Астролябия",yaw:14,pitch:21,roll:-23,seed:79,
+    palette:["#040608","#132331","#376779","#e89949","#ffe1a2","#fffbed"]},
+  {id:"clavier",layout:50,tag:"Кинетическая скульптура",yaw:-18,pitch:32,roll:-22,seed:58,
+    palette:["#070710","#171635","#5352ed","#bc9efa","#ff693d","#fffceb"]},
+].map(({id,tag,palette,...pose})=>({
+  id,name:layouts[pose.layout],tag:"Резонанс  /  "+tag,
+  settings:{...textureDefaults,...modelDefaults,...colorValues(palette),...pose,
+    x:50,y:50,angle:50,zoom:50,curve:50,width:50,spin:0,grain:14,gloss:70,
+    relief:50,metal:85,dirt:19,animate:true,autoRandom:false,speed:20,
+    markings:false,markSeed:pose.seed*79+pose.layout},
 }));
 const anomalyPresets = [
   {id:"dropout", layout:31, palette:["#050910","#05080c","#284232","#374c3a","#ff4118","#b1ee19"],
@@ -584,7 +604,7 @@ const classicPresets = [
     angle: base.angle,
   },
 }));
-const presets = [...signalPresets, ...studyPresets, ...anomalyPresets, ...fleetPresets, ...classicPresets.map(preset => ({
+const presets = [...resonancePresets, ...signalPresets, ...studyPresets, ...anomalyPresets, ...fleetPresets, ...classicPresets.map(preset => ({
   ...preset, settings: {...modelDefaults, ...surfaceDefaults, ...preset.settings},
 }))];
 const studioDefaults = {
