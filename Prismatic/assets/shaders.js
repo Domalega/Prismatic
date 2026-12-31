@@ -4,6 +4,16 @@ const vertex = `attribute vec2 a; void main(){gl_Position=vec4(a,0.,1.);}`;
 const canvasCoordinates = `void main(){vec2 uv=vec2(gl_FragCoord.x/uRes.x,1.-gl_FragCoord.y/uRes.y);vec4 wm=texture2D(uWarp,uv);uv+=(vec2(wm.r*256.+wm.g,wm.b*256.+wm.a)*255.-32768.)/65536.;float aspect=uRes.x/uRes.y;vec2 p=(uv-.5)*vec2(aspect,1.);p-=vec2((uX-.5)*.8,(uY-.5)*.7);p=rot((uAngle-.5)*1.8)*p;p/=mix(.65,1.35,uZoom);float phase=uSeed*5.7;float t=uTime;vec3 col;`;
 // Only lighting and a smooth falloff here. Surface dirt belongs to the model.
 const exposureGLSL = `
+// Scene-space cursor, strength, impulse and last impact, age, extra travel.
+uniform vec4 uTouch,uHit;
+// Flow stores velocity, held charge and the unclamped release. Two older
+// impacts can continue moving independently through water, fog and dust.
+uniform vec4 uFlow,uEchoA,uEchoB;
+uniform vec4 uSound; // low, mid, high and bass onset
+vec4 impactAt(int i){
+  if(i==0)return vec4(uHit.xyz,max(uTouch.w,uFlow.w));
+  return i==1?uEchoA:uEchoB;
+}
 float smoke(vec2 p){
  float a=.53,n=0.;
  for(int i=0;i<5;i++){

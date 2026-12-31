@@ -340,11 +340,29 @@ function flightView(w, h, time, state) {
   let action = 0;
   const ease = v => { const f=Math.max(0,Math.min(1,v)); return f*f*(3-2*f); };
   const a = time*Math.PI/8;
+  const [mx,my,focus,kick]=state.interaction?.cursor ?? [0,0,0,0];
+  const [vx,vy,charge]=state.interaction?.flow ?? [0,0,0];
+  const [bass,mid,high,attack]=state.spectrum ?? [0,0,0,0];
+  const steer=(from,to)=>from+(to-from)*focus;
+  const limit=v=>Math.max(-1,Math.min(1,v));
   switch (state.layout) {
+    case 32:
+      roll+=.035*mid;
+      break;
+    case 33:
+      roll+=.052*attack;
+      break;
     case 35:
       action = ease(.5+.72*Math.sin(a-.74));
+      action+=(1-action)*(.47*bass+.31*attack);
+      action+=(1-action)*kick;
       cx = .08*wide*(.5-action);
       cy = .055*Math.cos(2*a);
+      // Move across the track in its rotated frame.
+      const lane=limit((.459*mx+.888*my)*3)*focus;
+      cx+=.053*lane;
+      cy+=.102*lane;
+      pitch-=.24*lane+.11*(.459*vx+.888*vy);
       yaw -= .112*Math.sin(time*.23);
       roll += .056*Math.cos(a*2);
       break;
@@ -352,9 +370,15 @@ function flightView(w, h, time, state) {
       cx = wide*.109*Math.sin(a+.45);
       cy = -.041*Math.cos(a);
       roll += .25*Math.sin(a);
+      roll+=limit(mx*2)*.21*focus;
+      roll+=.04*mid;
+      cx+=.032*vx;
       break;
     case 37:
-      action = ease(.48+.62*Math.cos(a+.68));
+      action = steer(ease(.48+.62*Math.cos(a+.68)),ease(.5-my*1.65));
+      action+=(1-action)*(.31*bass+.21*attack);
+      action*=1-.88*charge;
+      action+=(1-action)*kick;
       pitch += .16*(1-action);
       break;
     case 38:
@@ -366,7 +390,9 @@ function flightView(w, h, time, state) {
       cy = .043*Math.cos(a+.7);
       break;
     case 40:
-      action = ease(.53+.81*Math.cos(a+.3));
+      action = steer(ease(.53+.81*Math.cos(a+.3)),ease(.5+mx*1.16))*(1-kick);
+      action+=(.27*bass+.18*attack)*(1-action);
+      action+=(1-action)*charge;
       yaw -= .56*(1-action);
       roll += .16*Math.sin(a);
       break;
@@ -375,9 +401,12 @@ function flightView(w, h, time, state) {
       cx = wide*.06*Math.sin(2*a);
       cy = .12*action-.09;
       roll += .16*Math.cos(a*2+.6)*(1-action);
+      roll+=.115*vx;
       break;
     case 42:
-      action = .5+.5*Math.sin(a);
+      // The mesh lattice and the indicators use the same slice coordinate.
+      action = steer(.5+.5*Math.sin(a),.5+.5*limit((my-cy-state.modelY/200*Math.max(1,1/aspect))/.31));
+      action+=(1-focus)*(.5-action)*(.36*mid+.18*high);
       yaw -= .43*Math.sin(a);
       break;
   }
@@ -506,6 +535,8 @@ function createShipPass(gl, compile, makeTarget, modelTarget, imports=true) {
     ${wearGLSL}
     uniform bool customHull;
     uniform vec2 lighting;
+    uniform vec4 probe;
+    uniform float probeFocus;
     uniform vec3 rig;
     uniform vec2 plate;
     varying float highlight;
@@ -727,6 +758,22 @@ function createShipPass(gl, compile, makeTarget, modelTarget, imports=true) {
         vec3 xray=accent*(.095+.23*direct+.52*lattice+.48*fres);
         c=mix(xray,c,smoothstep(-.002,.002,depth));
         c+=accent*exp(-abs(depth)*147.);
+        // A held probe reverses the cutaway locally, revealing the other
+        // side of the material boundary without moving the model.
+        float lens=length(camera.xy*probe.w-probe.xy);
+        float mask=1.-smoothstep(.082,.091,lens);
+        c=mix(c,xray,probeFocus*mask*smoothstep(-.006,.008,depth));
+      }
+      if(probe.z>0.){
+        // Camera-space inspection lamp. The glint follows each face normal,
+        // preserving occlusion in joints and the roughness of exposed rock.
+        vec3 delta=vec3(probe.xy-camera.xy*probe.w,.145-.063*camera.z);
+        float falloff=.016/(.017+dot(delta.xy,delta.xy)*1.46);
+        vec3 lamp=normalize(delta);
+        float diffuse=max(0.,dot(N,lamp));
+        float spec=pow(max(0.,dot(N,normalize(lamp+vec3(0.,0.,1.)))),m>5.5?7.:42.);
+        vec3 hue=mix(accent,vec3(.93,.95,1.),.54);
+        c+=hue*falloff*probe.z*access*(diffuse*(.14+.27*c)+spec*(m>5.5?.09:.47));
       }
       c=mix(c,vec3(.69,.61,1.),highlight*(.18+.65*fres));
       gl_FragColor=vec4(c,1.);
@@ -829,6 +876,14 @@ function createShipPass(gl, compile, makeTarget, modelTarget, imports=true) {
     gl.uniform1f(uniform("selection"), state.selectedPart ?? -1);
     gl.uniform1f(uniform("margin"), margin);
     gl.uniform2f(uniform("lighting"), state.lamps / 100, time);
+    const pointer=state.interaction?.cursor;
+    const focus=state.interaction?.flow?.[2]??0;
+    if(pointer){
+      const x=pointer[0]-view.cx-state.modelX/200*Math.max(1,w/h);
+      const y=pointer[1]-view.cy-state.modelY/200*Math.max(1,h/w);
+      gl.uniform4f(uniform("probe"),x,-y,pointer[2]*.74+focus*.36,span*framing*margin*.5);
+    }else gl.uniform4f(uniform("probe"),0,0,0,1);
+    gl.uniform1f(uniform("probeFocus"),focus);
     gl.uniform3f(uniform("rig"), action, state.modules, state.layout);
     if(state.layout===42) gl.uniform2f(uniform("plate"),size,span*margin);
     const spin=model===3 ? -.25*time : model===5 ? .19*time : 0;

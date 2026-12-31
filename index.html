@@ -10,8 +10,8 @@
     <meta name="theme-color" content="#101116" />
     <title>Prismatic — редактор обоев</title>
     <link rel="icon" type="image/png" href="favicon.png" />
-    <link rel="stylesheet" href="Prismatic/assets/studio.css" />
-    <link rel="stylesheet" href="Prismatic/assets/gallery.css" />
+    <link rel="stylesheet" href="Prismatic/assets/studio.css?v=interactive16" />
+    <link rel="stylesheet" href="Prismatic/assets/gallery.css?v=interactive16" />
   </head>
   <body class="generator browsing">
     <main id="stage" aria-label="Холст">
@@ -404,6 +404,7 @@
           <label for="wallName" class="field">Название обоев</label>
           <input id="wallName" maxlength="60" type="text" placeholder="Моя сцена" />
           <p class="hint">В архиве только текущая сцена, её превью и настройки воспроизведения. Распакуйте папку в projects/myprojects.</p>
+          <button class="button wide" id="testScene" hidden>Проверить и настроить жесты</button>
           <button class="button primary wide" id="exportScene">Скачать сцену · ZIP</button>
         </section>
         <form id="exportForm">
@@ -471,16 +472,38 @@
         <button id="runShow" class="button primary">▶ Показ</button>
       </header>
       <nav id="collections" aria-label="Подборки обоев"></nav>
+      <section id="interactiveSet" aria-label="Интерактивная коллекция">
+        <div>
+          <strong>Сигнал 02 × Тау Кита</strong>
+          <p>16 сцен реагируют на курсор и звук. Удерживайте кнопку мыши и отпустите для импульса.</p>
+        </div>
+        <a class="button primary" href="#show/series/suspend">Попробовать</a>
+        <a class="button" id="bundleZip" href="wallpapers/signal-02.zip" download>Wallpaper Engine · ZIP ↓</a>
+      </section>
       <div id="galleryGrid"></div>
     </section>
     <section id="player" aria-label="Просмотр обоев" hidden>
       <div class="player-top">
         <button id="backGallery">← Галерея</button>
+        <button id="captureFrame" title="Сохранить кадр без панелей (P)" aria-label="Сохранить кадр PNG (P)">
+          <svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3Z"/><circle cx="12" cy="13" r="4"/></svg>
+        </button>
+        <button id="hideControls" title="Скрыть панели (H). Вернуть — H или верхний край экрана." aria-label="Скрыть панели (H)">
+          <svg viewBox="0 0 24 24"><path d="M3 3l18 18 M6 6.8Q3.5 9 2 12Q8 21 16 17.4 M9.5 5.7Q17 4 22 12L19 15.4 M9 9.5a4 4 0 0 0 5.5 5.5"/></svg>
+        </button>
         <button id="resumeStudio" title="Вернуться без применения изменений">К моей работе</button>
       </div>
+      <button id="restoreControls" aria-label="Показать панели" hidden>Показать панели</button>
+      <section id="guidePad" hidden aria-label="Рисование пути">
+        <canvas id="guideCanvas"></canvas>
+        <div><span id="guidePrompt" role="status">Нарисуйте путь одним движением</span>
+          <button id="cancelGuide">Отмена</button>
+        </div>
+      </section>
       <div class="player-controls">
         <div class="player-caption" aria-live="polite">
           <span id="series"></span><strong id="sceneLabel"></strong>
+          <small id="gesture" hidden></small>
         </div>
         <div class="transport">
           <button id="prev" title="Предыдущая сцена (←)" aria-label="Предыдущая сцена">❮</button>
@@ -489,7 +512,7 @@
           <button id="tour" title="Автоматическая смена сцен" aria-pressed="false">Авто</button>
         </div>
         <div class="player-tools">
-          <button id="options" aria-expanded="false" aria-controls="tune" title="Частота кадров, грязь и маркировка" aria-label="Настройки показа">
+          <button id="options" aria-expanded="false" aria-controls="tune" title="Настройки показа" aria-label="Настройки показа">
             <svg viewBox="0 0 24 24"><path d="M3 7h6m4 0h8M3 17h10m4 0h4"/><circle cx="11" cy="7" r="2"/><circle cx="15" cy="17" r="2"/></svg>
           </button>
           <button id="zip" title="Скачать для Wallpaper Engine">ZIP ↓</button>
@@ -500,40 +523,102 @@
         </div>
         <div id="film" role="group" aria-label="Сцены подборки"></div>
         <div id="tune" hidden>
-          <label>Кадров в секунду
-            <select id="showFPS"><option value="60">60</option><option value="30">30</option></select>
-          </label>
-          <label for="showDirt">Грязь на модели <output id="wearValue" for="showDirt"></output></label>
-          <input type="range" min="0" max="100" id="showDirt">
-          <label>Маркировка <input type="checkbox" id="showMarks"></label>
-          <button id="rollMarks">Сгенерировать вариант</button>
-          <label>Номер варианта <output id="markNumber"></output></label>
+          <div id="tuneModes" role="group" aria-label="Раздел настроек">
+            <button aria-controls="responseControl" aria-pressed="true">Жесты</button>
+            <button aria-controls="pathControl" aria-pressed="false">Путь</button>
+            <button aria-controls="rhythmControl" aria-pressed="false">Звук</button>
+            <button aria-controls="imageControl" aria-pressed="false">Вид</button>
+          </div>
+          <div id="pathControl" class="tune-page" hidden>
+            <label>При простое
+              <select id="pilotMode">
+                <option value="off">Только вручную</option>
+                <option value="scene">Авторский путь</option>
+                <option value="path" id="customGuide" disabled>Мой путь</option>
+              </select>
+            </label>
+            <button id="drawGuide">Нарисовать путь</button>
+            <div class="tune-page" id="pilotOptions" hidden>
+              <svg id="guideDiagram" viewBox="0 0 240 86" role="img" aria-label="Траектория и текущее положение">
+                <path id="guideCurve"></path>
+                <g id="guideMarks"></g>
+                <circle id="guideDot" cx="0" cy="0" r="3.2"></circle>
+              </svg>
+              <div id="cueTools">
+                <small id="cueHint" aria-live="polite"></small>
+                <div><button id="markCue">Поставить сейчас</button><button id="clearCues">Сбросить точки</button></div>
+              </div>
+              <label for="pilotTime">Длина цикла <output id="pilotDuration" for="pilotTime">14 с</output></label>
+              <input type="range" min="5" max="60" step="1" value="14" id="pilotTime">
+              <label>Импульсы на пути <input type="checkbox" id="pilotPulse" checked></label>
+            </div>
+            <button id="removeGuide" hidden>Убрать нарисованный путь</button>
+            <small id="pathStatus" hidden>Реакция на курсор выключена. Включите её на вкладке «Жесты», чтобы запустить путь.</small>
+            <small>Подвигайте мышью, чтобы взять управление. Сохраните путь в ZIP.</small>
+          </div>
+          <div id="responseControl" class="tune-page">
+            <label>Реакция на курсор <input type="checkbox" id="showResponse" checked></label>
+            <div id="responseTuning">
+              <label for="responsePower">Сила реакции <output id="responseValue" for="responsePower">100%</output></label>
+              <input type="range" min="10" max="100" step="5" value="100" id="responsePower">
+              <label for="responseTime">Возврат через <output id="lingerValue" for="responseTime">1,6 с</output></label>
+              <input type="range" min="0.2" max="6" step="0.2" value="1.6" id="responseTime">
+              <small id="holdHint"></small>
+            </div>
+            <label>Вращение мышью <input type="checkbox" id="showDrag" checked></label>
+            <small>Потяните для вращения. Двойной щелчок или R сбрасывает ракурс.</small>
+          </div>
+          <div id="rhythmControl" class="tune-page" hidden>
+            <label>Реакция на звук <input type="checkbox" id="soundMotion"></label>
+            <label for="soundPower">Сила реакции <output id="soundValue" for="soundPower">70%</output></label>
+            <input id="soundPower" type="range" min="5" max="100" step="5" value="70">
+            <div id="levelPreview" aria-hidden="true">
+              <span>Низкие</span><span>Средние</span><span>Высокие</span>
+            </div>
+            <small id="soundHint"></small>
+            <small>Здесь ритм имитируется без звука. В ZIP для Wallpaper Engine сохранится выбранная реакция на системный звук.</small>
+          </div>
+          <div id="imageControl" class="tune-page" hidden>
+            <label>Кадров в секунду
+              <select id="showFPS"><option value="60">60</option><option value="30">30</option></select>
+            </label>
+            <label for="showDirt">Грязь на модели <output id="wearValue" for="showDirt"></output></label>
+            <input type="range" min="0" max="100" id="showDirt">
+            <label>Маркировка <input type="checkbox" id="showMarks"></label>
+            <button id="rollMarks">Сгенерировать вариант</button>
+            <label>Номер варианта <output id="markNumber"></output></label>
+            <button id="stillFrame">Сохранить кадр · PNG (P)</button>
+          </div>
         </div>
       </div>
     </section>
     <div id="status" class="toast" role="status" hidden></div>
     <div id="brushCursor" aria-hidden="true"></div>
-    <script src="Prismatic/assets/palette-data.js" defer></script>
-    <script src="Prismatic/assets/settings.js" defer></script>
-    <script src="Prismatic/assets/objects.js" defer></script>
-    <script src="Prismatic/assets/packages.js" defer></script>
-    <script src="Prismatic/assets/shaders.js" defer></script>
-    <script src="Prismatic/assets/anomalies.js" defer></script>
-    <script src="Prismatic/assets/signal.js" defer></script>
-    <script src="Prismatic/assets/studies.js" defer></script>
-    <script src="Prismatic/assets/marathon.js" defer></script>
-    <script src="Prismatic/assets/fleet.js" defer></script>
-    <script src="Prismatic/assets/model-assets.js" defer></script>
-    <script src="Prismatic/assets/model-import.js" defer></script>
-    <script src="Prismatic/assets/scenery.js" defer></script>
-    <script src="Prismatic/assets/renderer.js" defer></script>
-    <script src="Prismatic/assets/brush.js" defer></script>
-    <script src="Prismatic/assets/workbench.js" defer></script>
-    <script src="Prismatic/assets/scene-export.js" defer></script>
-    <script src="Prismatic/assets/catalog.js" defer></script>
-    <script src="Prismatic/assets/studio.js" defer></script>
-    <script src="Prismatic/assets/graphics.js" defer></script>
-    <script src="Prismatic/assets/gallery.js" defer></script>
-    <script src="Prismatic/assets/app.js" defer></script>
+    <script src="Prismatic/assets/palette-data.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/settings.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/objects.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/packages.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/shaders.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/anomalies.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/signal.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/mercury.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/studies.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/marathon.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/fleet.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/model-assets.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/model-import.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/scenery.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/renderer.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/brush.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/workbench.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/pilot.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/interaction.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/spectrum.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/scene-export.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/catalog.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/studio.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/graphics.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/gallery.js?v=interactive16" defer></script>
+    <script src="Prismatic/assets/app.js?v=interactive16" defer></script>
   </body>
 </html>

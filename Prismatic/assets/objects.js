@@ -367,6 +367,10 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
    }
    vec2 hub=vec2(abs(p.x)-.156,p.y-.026);
    float hubRadius=length(hub);
+   float feed=t*.16+spread*8.;
+   #ifdef STUDY
+   feed+=uHit.w*7.;
+   #endif
    if(p.z>.09 && hubRadius<.055 && hit.y!=7.){
      tangentLocal=vec3(normalize(vec2(-hub.y,hub.x*sign(p.x))+vec2(.00001)),0.);
      lathe=hubRadius+p.z;
@@ -381,12 +385,12 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
    }
    if(hit.y==3. && p.z>.089){
      vec2 v=vec2(abs(p.x)-.156,p.y-.026);
-     float a=atan(v.y,v.x)+sign(p.x)*(t*.16+spread*8.);
+     float a=atan(v.y,v.x)+sign(p.x)*feed;
      pigment*=.67+.26*cos(a*16.)+.07*sin(length(v)*1700.);
    }
    if(hit.y==2. && p.z>.103){
      vec2 v=vec2(abs(p.x)-.156,p.y-.026);
-     if(cos(6.*atan(v.y,v.x)+sign(p.x)*(t+spread*48.))>.66)pigment=uC1;
+     if(cos(6.*atan(v.y,v.x)+sign(p.x)*(6.*feed+.04*t))>.66)pigment=uC1;
    }
    if(hit.y==2. && p.z>.061 && p.z<.076){
      pigment=fastener(pigment,abs(uv)-vec2(.319,.19));
@@ -465,7 +469,13 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
  if(hit.y==6.){
    vec2 glass=rot(.36)*(uv-vec2(-.018,.012))+.036*vec2(sin(beat*.41),cos(beat*.37));
    #ifdef STUDY_EYE
-   rgb=aperture(rgb,uv-vec2(-.018,.012),t);
+   // Project the curved lens centre and the screen-space cursor into the
+   // same local basis. Rotation must not reverse the apparent gaze.
+   vec3 lens=vec3(-.018,.012,.226+.265*spread);
+   vec3 right=objectSpace(vec3(1.,0.,0.),beat),up=objectSpace(vec3(0.,1.,0.),beat);
+   vec2 goal=(uTouch.xy*vec2(1.,-1.)-center)/size-vec2(0.,.012*sin(t*.56+model));
+   vec2 gaze=goal-vec2(dot(lens,right),dot(lens,up));
+   rgb=aperture(rgb,uv-lens.xy,t,(right*gaze.x+up*gaze.y).xy);
    #endif
    float box=rectMask(glass-vec2(-.043,.044),vec2(.033,.008));
    float sliver=exp(-abs(length(glass-vec2(.049,.006))-.096)*630.);
@@ -475,6 +485,11 @@ vec3 renderPart(vec2 screen,vec2 center,float size,float phase,float t,vec3 back
  if(hit.y==7.)rgb+=vec3(.27,.29,.45)*(.5+.5*cos(p.x*18.+beat*.6))*s(-.091,.18,p.y);
  if(spread>0. && hit.y==4. && p.z>.09 && (model<22.5||p.y>-.08))rgb+=uC4*spread*.65;
  #ifdef STUDY
+ vec2 lightUV=(uTouch.xy-screen)*vec2(1.,-1.);
+ vec3 spot=objectSpace(normalize(vec3(lightUV,.17)),beat);
+ float cone=1./(1.+43.*dot(lightUV,lightUV));
+ float specular=pow(max(0.,dot(n,normalize(spot-ray))),31.);
+ rgb+=uTouch.z*cone*ao*mix(uC5,vec3(1.),.43)*(.113*max(0.,dot(n,spot))+.32*specular);
  if(hit.y!=6.){
    float rim=pow(max(0.,1.-abs(dot(n,ray))),2.);
    float keyCut=s(-.21,.19,-q.x-.55*q.y+.057*sin(t*.71));

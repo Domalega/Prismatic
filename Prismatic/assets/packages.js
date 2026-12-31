@@ -688,7 +688,7 @@ function createPackPass(gl, compile, target, modelTarget) {
   return (w, h, time, state) => {
     // Leave room for fully extended lids at arbitrary orbit angles.
     const kinetic = state.kinetic && [25,26,28].includes(state.layout);
-    const crop = kinetic ? (state.layout === 28 ? 1.01 : 1.35) : state.layout === 30 ? 1.48 : state.layout === 28 ? 1.1 : state.layout === 25 ? 1.54 : 1.72;
+    const crop = state.submerged ? 1.55 : kinetic ? (state.layout === 28 ? 1.01 : 1.35) : state.layout === 30 ? 1.48 : state.layout === 28 ? 1.1 : state.layout === 25 ? 1.54 : 1.72;
     const pixels = Math.min(w, h) * 1.78 / crop;
     gl.activeTexture(gl.TEXTURE2);
     const buffer = modelTarget(pixels * 2, Math.ceil(pixels * 3));
@@ -718,6 +718,28 @@ function createPackPass(gl, compile, target, modelTarget) {
     const phase = Math.acos(1 - (2 * state.opening) / 100);
     const f = 0.5 - 0.5 * Math.cos(time * 0.94 + phase);
     const rad = Math.PI / 180;
+    // Sample the wave under two points of the rigid capsule. Translate
+    // with the mean height, roll with the height difference. Both passes
+    // see the same motion and the detached lid retains its own clearance.
+    let bob=0,rock=0,pressure=0;
+    if(state.submerged && state.interaction){
+      const {hit,echoA,echoB,cursor,flow}=state.interaction;
+      const wave=(x,impact)=>{
+        if(!impact)return 0;
+        const phase=Math.abs(x-impact[0])-.69*impact[2];
+        return impact[3]*Math.exp(-Math.abs(phase)*5)*Math.cos(phase*15);
+      };
+      for(const impact of [[hit[0],hit[1],hit[2],Math.max(cursor[3],flow?.[3]??0)],echoA,echoB]){
+        const a=wave(-.128,impact),b=wave(.128,impact);
+        bob-=.023*(a+b);
+        rock+=.115*(a-b);
+      }
+      const height=Math.max(-.34,Math.min(.34,cursor[1]));
+      bob-=.12*height*cursor[2];
+      pressure=flow?.[2]??0;
+      rock+=(flow?.[0]??0)*.087;
+      bob=Math.max(-.055,Math.min(.055,bob-.024*pressure));
+    }
     function pose(x, y, z, scale, yaw, pitch, roll, delay = 0) {
       // The nine collars and their orbit share a single loop period.
       const rate = frequency => state.layout === 30 || kinetic ? .94 : frequency;
@@ -746,8 +768,8 @@ function createPackPass(gl, compile, target, modelTarget) {
       pose(0, 0, 0, 1.02, .12, .43, -.68);
       resonator(state, f, time);
     } else if (state.layout === 24) {
-      pose(0, -0.026, 0, 1.18, 0.06, 0.33, -0.32);
-      bottle(state, f);
+      pose(0, -0.026+bob, 0, 1.18, 0.06, 0.33, -0.32+rock);
+      bottle(state, f*(1-.63*pressure));
     } else if (state.layout === 25) {
       pose(0, -.018, 0, kinetic ? 1.16-.24*f : 1.16, .22, .35, .13);
       twin(state, f, time*.94);

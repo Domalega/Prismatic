@@ -18,6 +18,9 @@ let nextDraw = 0;
 let lastTick = 0;
 let randomElapsed = 0;
 let renderer;
+let signalInput;
+let signalSpectrum;
+let signalPlaylist;
 const brush = createBrush(art, !isWallpaper, () => {
   dirty = true;
 });
@@ -32,6 +35,7 @@ function updateSettings(values) {
     orbit = 0;
   }
   state = { ...state, ...patch };
+  if("layout" in patch && !patch.guide)delete state.guide;
   if (isWallpaper || "layout" in patch || "capsuleMode" in patch || "monochrome" in patch ||
       Object.keys(patch).some(k=>k.startsWith("mark")))
     graphics.refresh();
@@ -173,7 +177,7 @@ window.wallpaperPropertyListener = {
     } else updateSettings(values);
   },
   applyGeneralProperties(properties) {
-    if (properties.fps) hostFPS = Number(properties.fps.value) || 60;
+    if (properties.fps) hostFPS = Number(properties.fps.value ?? properties.fps) || 60;
   },
   setPaused(value) {
     paused = value;
@@ -204,6 +208,7 @@ function frame(now) {
     return;
   }
   if (!paused) {
+    signalPlaylist?.tick(elapsed);
     graphics.tick();
     if (sceneId(state) === 29) {
       const minute = Math.floor(Date.now() / 60000);
@@ -219,6 +224,8 @@ function frame(now) {
     const rotating = canOrbit(state) && state.spin !== 0;
     if (rotating) orbit = (orbit + seconds * state.spin) % 360;
     if (state.animate) time += (elapsed * state.speed) / 20;
+    const interaction=state.animate && signalInput?.sample(elapsed,state);
+    const spectrum=state.animate && signalSpectrum?.sample(elapsed);
 
     const width = Math.max(1, Math.round(art.clientWidth * devicePixelRatio));
     const height = Math.max(1, Math.round(art.clientHeight * devicePixelRatio));
@@ -227,7 +234,8 @@ function frame(now) {
     if (resized || ((dirty || state.animate || rotating) && due)) {
       try {
         if (resized) graphics.refresh();
-        const view = viewSettings();
+        let view = viewSettings();
+        if(interaction || spectrum)view={...view,interaction,spectrum};
         const selecting = !isWallpaper && !$("panel").hidden && !$("partsPanel").hidden;
         renderer.draw(width, height, time, selecting ? {...view,selectedPart:workbench.selected} : view);
       } catch (error) {

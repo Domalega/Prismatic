@@ -602,6 +602,34 @@ function nextFrameTime(now,deadline,fps) {
 }
 const choicesByKey = {model: modelNames, equipment: equipmentNames, capsuleMode: capsuleModes, markStyle:markStyles};
 
+// Optional viewer preferences on editable ZIP scenes. Bound imported
+// coordinates and retain only the small set of supported controls.
+function normalizeGuide(input){
+  if(!input || typeof input!=="object")return;
+  const result={};
+  for(const key of ["reactive","dragrotate","impulses","soundmotion"])
+    if(typeof input[key]==="boolean")result[key]=input[key];
+  for(const [key,min,max,scale] of [["response",10,100,1],["linger",.2,6,10],
+    ["period",5,60,1],["soundgain",5,100,1],["sensitivity",25,200,1]]){
+    if(Number.isFinite(input[key]))
+      result[key]=Math.max(min,Math.min(max,Math.round(input[key]*scale)/scale));
+  }
+  const path=input.path;
+  if(Array.isArray(path) && path.length>=2 && path.length<=64 &&
+    path.every(p=>Array.isArray(p)&&p.length===2&&p.every(n=>Number.isFinite(n)&&n>=0&&n<=1)))
+    result.path=path.map(p=>[p[0],p[1]]);
+  if(input.pilot==="off" || input.pilot==="scene" || input.pilot==="path" && result.path)
+    result.pilot=input.pilot;
+  for(const key of ["pathCues","sceneCues"]){
+    const cues=input[key];
+    if(key==="pathCues" && !result.path)continue;
+    if(Array.isArray(cues) && cues.length>0 && cues.length<=3 &&
+       cues.every(v=>Number.isFinite(v) && v>=0 && v<1))
+      result[key]=[...new Set(cues)];
+  }
+  return Object.keys(result).length?result:undefined;
+}
+
 function normalizeSettings(values) {
   const result = {};
   const layout = Math.round(Number(values?.layout));
@@ -609,6 +637,11 @@ function normalizeSettings(values) {
     values = {...values, capsuleMode: layout - 28, layout: 24};
   }
   for (const [key, value] of Object.entries(values ?? {})) {
+    if(key==="guide" && (!Object.hasOwn(values,"layout")||isAnomaly(layout)||isStudy(layout))){
+      const guide=normalizeGuide(value);
+      if(guide)result.guide=guide;
+      continue;
+    }
     if (!Object.prototype.hasOwnProperty.call(base, key)) continue;
     if (key === "parts") {
       result.parts = normalizeParts(value);

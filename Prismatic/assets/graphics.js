@@ -527,9 +527,20 @@ function createGraphics(canvas, wallpaper, fixedLayers, currentState=()=>state) 
   }
 
   const levels = new Float32Array(32);
+  // Wallpaper Engine accepts one listener. Share it between the optional
+  // spectrum widget and scene motion, even when both are visible.
+  let spectrumMotion;
+  function listen(){
+    if(!listening && typeof window.wallpaperRegisterAudioListener==="function"){
+      listening=true;
+      window.wallpaperRegisterAudioListener(receiveAudio);
+    }
+  }
   let liveInterval = 0, lastLive = -1, listening = false, audioVisible = false;
   function receiveAudio(samples) {
-    if (!audioVisible || paused) return;
+    if (paused || samples?.length!==128) return;
+    if(spectrumMotion && currentState().animate)spectrumMotion.receive(samples);
+    if (!audioVisible) return;
     for (let i = 0; i < levels.length; i++) {
       const k = i * 2;
       const amp = (samples[k] + samples[k + 1] + samples[64 + k] + samples[65 + k]) / 4;
@@ -646,10 +657,7 @@ function createGraphics(canvas, wallpaper, fixedLayers, currentState=()=>state) 
     }
     if (interactive) {
       audioVisible = spectrum;
-      if (spectrum && !listening && typeof window.wallpaperRegisterAudioListener === "function") {
-        listening = true;
-        window.wallpaperRegisterAudioListener(receiveAudio);
-      }
+      if(spectrum)listen();
       liveInterval = spectrum ? 1000 / Math.min(30, hostFPS, state.fps) : Number.isFinite(interval) ? interval : 0;
     }
   }
@@ -1088,6 +1096,7 @@ function createGraphics(canvas, wallpaper, fixedLayers, currentState=()=>state) 
     refresh,
     tick,
     applyWidgets,
+    setSpectrumMotion(value){spectrumMotion=value;listen();},
     serialize,
     sceneLayers: () => layers.filter(visible),
     serializeScene: () => JSON.stringify(layers.filter(l=>belongs(l,sceneId(state)))),

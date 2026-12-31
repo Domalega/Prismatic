@@ -70,6 +70,14 @@ function createRenderer(canvas, brush, preserveDrawingBuffer=true) {
       "Placement",
       "Aperture",
       "Pose",
+      "Touch",
+      "Hit",
+      "Flow",
+      "Sound",
+      "Drops[0]",
+      "DropShape[0]",
+      "EchoA",
+      "EchoB",
       "Basis",
       "Engines",
       "Vanes",
@@ -102,6 +110,7 @@ function createRenderer(canvas, brush, preserveDrawingBuffer=true) {
   const attrs = new Map([
     [bp, gl.getAttribLocation(bp, "a")],
   ]);
+  const still=[0,0,0,0],expired=[0,0,3,0];
   function variantProgram(source) {
     const p = program(source);
     attrs.set(p, gl.getAttribLocation(p, "a"));
@@ -125,7 +134,7 @@ function createRenderer(canvas, brush, preserveDrawingBuffer=true) {
   }
   gl.activeTexture(gl.TEXTURE1);
   const warpTex = createLinearTexture();
-  let shipPass, importedPass, bakeScenery;
+  let shipPass, importedPass, bakeScenery, mercury;
   let warpUploaded = -1, warpSource;
   let targets = [],
     tw = 0,
@@ -305,6 +314,21 @@ function createRenderer(canvas, brush, preserveDrawingBuffer=true) {
       else variant = standard ??= variantProgram(fragment);
       const {loc} = variant;
       use(variant.p);
+      if(state.layout===38){
+        mercury??=createMercury();
+        const drops=mercury(w,h,t,state,view);
+        gl.uniform4fv(loc["Drops[0]"],drops.points);
+        gl.uniform4fv(loc["DropShape[0]"],drops.material);
+      }
+      if(isAnomaly(state.layout) || isStudy(state.layout)){
+        const input=state.interaction;
+        if(loc.Sound)gl.uniform4f(loc.Sound,...(state.spectrum??still));
+        gl.uniform4f(loc.Touch,...(input?.cursor??still));
+        gl.uniform4f(loc.Hit,...(input?.hit??expired));
+        if(loc.Flow)gl.uniform4f(loc.Flow,...(input?.flow??still));
+        if(loc.EchoA)gl.uniform4f(loc.EchoA,...(input?.echoA??expired));
+        if(loc.EchoB)gl.uniform4f(loc.EchoB,...(input?.echoB??expired));
+      }
       if ((state.layout === 32 && flight) || signal) {
         // Project the two axes containing the engine centres with the same
         // rotations as the hull vertex shader, including canvas Y inversion.

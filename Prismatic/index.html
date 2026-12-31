@@ -4,6 +4,11 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Prismatic</title>
+    <script>
+      // The nested page is the Wallpaper Engine entry point on disk.
+      if (location.hostname === "domalega.github.io")
+        location.replace("../" + location.search + location.hash);
+    </script>
     <link rel="icon" type="image/png" href="favicon.png" />
     <link rel="stylesheet" href="assets/studio.css" />
   </head>
@@ -18,6 +23,7 @@
     <script src="assets/shaders.js" defer></script>
     <script src="assets/anomalies.js" defer></script>
     <script src="assets/signal.js" defer></script>
+    <script src="assets/mercury.js" defer></script>
     <script src="assets/studies.js" defer></script>
     <script src="assets/marathon.js" defer></script>
     <script src="assets/fleet.js" defer></script>

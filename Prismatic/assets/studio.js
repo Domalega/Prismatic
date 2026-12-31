@@ -54,6 +54,7 @@ const motionNames = {
 
 let cameraPreset, workbench, sceneTitle = "";
 function syncStudio(settings) {
+  $("testScene").hidden=!(isAnomaly(settings.layout)||isStudy(settings.layout));
   workbench.sync();
   $("layout").value = settings.layout;
   const ship = flightModel(settings);

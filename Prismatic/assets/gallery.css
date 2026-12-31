@@ -15,6 +15,20 @@
   background:var(--field); border:1px solid var(--border); color:#c2c3cf; font-size:13px }
 #collections button:hover { border-color:var(--accent) }
 #collections [aria-pressed=true] { color:#151326; background:var(--accent) }
+#interactiveSet { display:flex; align-items:center; flex-wrap:wrap; gap:10px;
+  padding:18px 22px; margin:4px 0 16px; border:1px solid #ffffff20; border-radius:12px;
+  background:linear-gradient(100deg,#191832 5%,#181922e8 63%,#15162099),url(presets/suspend.jpg) right 54% / auto 240% no-repeat }
+#interactiveSet div { flex:1 1 300px }
+#interactiveSet strong { font-size:19px }
+#interactiveSet p { color:#ceccdd; margin:5px 0 0; font-size:13px; line-height:1.45 }
+#interactiveSet a { text-decoration:none }
+#interactiveSet #bundleZip { background:#151621ed }
+#interactiveSet #bundleZip:hover { border-color:var(--accent) }
+@media(max-width:720px) {
+  #interactiveSet { padding:14px; gap:8px }
+  #interactiveSet div { flex-basis:100% }
+  #interactiveSet a { flex:auto; padding-inline:7px }
+}
 #galleryGrid { display:grid; gap:24px 18px; grid-template-columns:repeat(auto-fill,minmax(min(100%,275px),1fr));
   padding:10px 0 }
 #galleryGrid button { background:none; border:none; display:grid; text-align:left; padding:0;
@@ -23,7 +37,7 @@
 #galleryGrid button:hover img { outline:2px solid var(--accent) }
 #galleryGrid strong { font-size:16px; margin:10px 0 2px; font-weight:600 }
 #galleryGrid small { color:var(--muted); font-size:12px }
-#player { color:#fafafd; display:flex; flex-direction:column; justify-content:space-between;
+#player { color:#fafafd; display:flex; flex-direction:column; justify-content:space-between; user-select:none;
   outline:none; --pad:clamp(16px,4vw,76px); text-shadow:0 1px 5px #000b }
 #player button { background:none; color:inherit; border:0; font-size:14px; font-weight:600;
   min-height:40px; min-width:38px; padding:6px 10px; border-radius:8px; text-shadow:inherit }
@@ -33,18 +47,33 @@
 .player-top,.player-controls { transition:opacity .25s; padding-inline:var(--pad) }
 .player-top { display:flex; justify-content:space-between; padding-block:16px 70px;
   background:linear-gradient(#05060bd9,transparent) }
+.player-top #captureFrame { margin-left:auto }
+.player-top :is(#captureFrame,#hideControls) { margin-right:8px }
+#player #restoreControls { position:absolute; top:0; left:50%; transform:translateX(-50%); opacity:0;
+  padding:0 24px; border-radius:0 0 10px 10px; transition:opacity .2s; background:#14141fec }
+#player #restoreControls:is(:hover,:focus-visible), #player.peek #restoreControls { opacity:1 }
+#player.quiet > div { opacity:0; pointer-events:none }
+body.browsing #graphics { transition:opacity .25s }
+body.browsing .toast { pointer-events:none; top:66px; bottom:auto }
+body.browsing:has(#player:not([hidden],.idle,.quiet) #gesture:not([hidden])) #graphics { opacity:.15 }
 .player-controls { display:grid; position:relative; gap:14px; align-items:center;
   grid-template-columns:1fr auto 1fr; padding-block:72px max(16px,env(safe-area-inset-bottom));
   background:linear-gradient(transparent,#070911ca 50%,#070911f7) }
 #player.idle { cursor:none }
 #player.idle > div { opacity:0; pointer-events:none }
 .player-caption { display:grid; gap:4px }
+#gesture { color:#dad9e7; font-size:12px; line-height:1.35; text-wrap:balance }
+#player:has(#gesture:not([hidden])) { touch-action:pinch-zoom }
 #series { font:600 12px Consolas,monospace; color:#d5caff; letter-spacing:.09em; text-transform:uppercase }
 #sceneLabel { font-size:clamp(18px,2vw,29px); line-height:1.15; letter-spacing:-.03em }
 .transport,.player-tools { display:flex; gap:3px; align-items:center }
 .player-tools { justify-self:end }
 #player #play { font-size:19px }
 #player #editShown { background:#c1b5ff; color:#100d20; text-shadow:none }
+#player.proof :is(#backGallery,#tour,#prev,#next,#film) { display:none }
+#player.proof #hideControls { margin-left:0 }
+#player.proof #resumeStudio { margin-left:auto }
+.scene-export #testScene { margin-bottom:8px }
 #film { grid-column:1/-1; display:flex; gap:3px }
 #film button { position:relative; min-width:0; min-height:28px; padding:0; flex:1 }
 #film button::after { content:""; display:block; height:3px; background:#fff5 }
@@ -54,20 +83,50 @@
   border:1px solid #fff9; pointer-events:none }
 #film button:nth-last-child(-n+5) img { left:auto; right:0 }
 @media(hover:hover) { #film button:hover img { opacity:1 } }
-#tune { position:absolute; bottom:calc(100% - 60px); right:var(--pad); width:min(270px,90vw);
+#tune { position:absolute; bottom:calc(100% - 60px); right:var(--pad); width:min(290px,90vw);
   padding:15px; background:#11121afa; border:1px solid var(--border-strong); border-radius:12px;
-  display:grid; gap:12px; max-height:60dvh; overflow:auto; font-size:13px }
+  display:grid; gap:12px; max-height:calc(100dvh - 220px); overflow:auto; font-size:13px }
 #tune label { display:flex; align-items:center; justify-content:space-between }
 #tune input { accent-color:var(--accent) }
 #tune input[type=range] { width:100%; margin:0; appearance:auto; height:18px }
 #tune output { color:var(--accent); background:none; font-size:13px; text-align:right }
 #tune button { background:#343148 }
+#tuneModes { display:grid; grid-template-columns:repeat(4,1fr); background:#08090e; border-radius:9px; padding:3px }
+#tuneModes button { min-height:32px; padding:4px; background:none; color:#bfbed1; font-size:13px }
+#tuneModes button[aria-pressed=true] { color:#181521; background:#c1b5ff; text-shadow:none }
+.tune-page,#responseTuning { display:grid; gap:10px }
+.tune-page small { font-size:12px; line-height:1.45; color:#bdbccf }
+#levelPreview { display:grid; grid-template-columns:repeat(3,1fr); gap:8px; padding-top:4px }
+#levelPreview span { font:11px Consolas,monospace; text-transform:uppercase; color:#d5caff }
+#levelPreview span::after { content:""; display:block; height:4px; border-radius:2px; margin-top:5px;
+  background:linear-gradient(to right,#c1b5ff var(--level,0%),#363544 var(--level,0%)) }
+#guidePad { position:fixed; inset:0; z-index:5; background:#0b0a193b; touch-action:none }
+#guideCanvas { width:100%; height:100%; position:absolute; inset:0; cursor:crosshair }
+#guidePad > div { position:absolute; top:12px; left:50%; transform:translateX(-50%);
+  display:flex; gap:12px; align-items:center; background:#11121af5; border:1px solid #ffffff36;
+  border-radius:12px; padding:6px 12px 6px 18px; font-size:14px; width:max-content; max-width:94vw; pointer-events:none }
+#guidePad #cancelGuide { pointer-events:auto; background:#343148 }
+#player:has(#guidePad:not([hidden])) > div { opacity:0; pointer-events:none }
+#tune #pilotMode { max-width:60%; font-size:13px }
+#tune #guideDiagram { width:100%; height:80px; box-sizing:border-box; border-radius:8px;
+  background-color:#0a0a13; background-image:linear-gradient(#968ee215 1px,transparent 1px),
+  linear-gradient(90deg,#968ee215 1px,transparent 1px); background-size:20px 20px }
+#guideCurve { stroke:#ae9afe; stroke-width:1.55; stroke-linejoin:round }
+#guideDiagram.editable { cursor:crosshair }
+#guideMarks circle { stroke:#ffbd7d; stroke-width:1.5; fill:#ff9647 }
+#guideMarks.auto circle { fill:#110e21; stroke-dasharray:3 2 }
+#cueTools > div { display:flex; gap:5px; margin-top:5px }
+#tune #cueTools button { font-size:12px; font-weight:normal; flex:1; min-height:28px; padding:3px }
+#tune #cueTools button:disabled { opacity:.45; cursor:default }
+#guideDot { stroke:#161420; stroke-width:1; fill:#ebff92 }
+#tune #removeGuide { font-weight:normal; color:#d5caff; font-size:12px; background:none; min-height:24px }
+#tune #pathStatus { color:#ffcb86 }
 @media(max-width:850px) {
   .player-controls { grid-template-columns:1fr auto; gap:6px; padding-top:48px }
   .player-caption { grid-column:1/-1 }
   .transport,.player-tools { gap:0 }
   #player button { min-width:31px; padding:5px; font-size:13px }
-  #tune { bottom:calc(100% - 36px) }
+  #tune { bottom:calc(100% - 36px); max-height:calc(100dvh - 270px) }
   #film img { display:none }
 }
 @media(max-width:520px) {
@@ -80,11 +139,15 @@
 }
 @media(max-width:365px) {
   #gallery .brand img { display:none }
+  #player .player-top button { padding:3px; font-size:12px }
+  .player-top :is(#captureFrame,#hideControls) { margin-right:2px }
   .player-controls { grid-template-columns:1fr }
   .player-tools { justify-self:start }
 }
 @media(max-height:490px) {
   .player-top,.player-controls { padding-block:4px; gap:2px }
-  #tune { bottom:4px; max-height:88dvh }
+  #tune { position:fixed; bottom:74px; max-height:calc(100dvh - 126px) }
 }
-@media(prefers-reduced-motion:reduce) { .player-top,.player-controls { transition:none } }
+@media(prefers-reduced-motion:reduce) {
+  .player-top,.player-controls,body.browsing #graphics,#player #restoreControls { transition:none }
+}

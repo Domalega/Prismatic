@@ -90,6 +90,110 @@ async function readSceneFile(file) {
   };
 }
 
+function signalProperties(guide){
+  const props={
+    reactive:{type:"bool",text:"Реакция на курсор и щелчок",value:true,order:29},
+    response:{type:"slider",text:"Сила реакции, %",value:100,min:10,max:100,precision:0,order:32,condition:"reactive.value"},
+    linger:{type:"slider",text:"Задержка возврата, с",value:1.6,min:.2,max:6,precision:1,order:33,condition:"reactive.value"},
+    soundmotion:{type:"bool",text:"Реакция на звук",value:false,order:34},
+    soundgain:{type:"slider",text:"Сила реакции на звук, %",value:70,min:5,max:100,precision:0,order:35,condition:"soundmotion.value"},
+    dragrotate:{type:"bool",text:"Вращение мышью",value:true,order:30},
+    sensitivity:{type:"slider",text:"Чувствительность, %",value:100,min:25,max:200,precision:0,order:31},
+    pilot:{type:"combo",text:"Путь при простое",value:"off",order:39,condition:"reactive.value",options:[
+      {label:"Только вручную",value:"off"},{label:"Авторский путь",value:"scene"},
+    ]},
+    period:{type:"slider",text:"Длина цикла, с",value:14,min:5,max:60,precision:0,order:40,
+      condition:"reactive.value && pilot.value != 'off'"},
+    impulses:{type:"bool",text:"Импульсы на пути",value:true,order:41,
+      condition:"reactive.value && pilot.value != 'off'"},
+  };
+  if(guide?.path)props.pilot.options.push({label:"Мой путь",value:"path"});
+  if(guide)for(const [key,control] of Object.entries(props))control.value=guide[key]??control.value;
+  return props;
+}
+
+function playlistProperties(){
+  return {
+    cycle:{type:"combo",text:"Смена сцен",value:"off",order:36,options:[
+      {label:"Только выбранная",value:"off"},
+      {label:"По порядку",value:"ordered"},
+      {label:"Вперемешку без повторов",value:"shuffle"},
+    ]},
+    duration:{type:"slider",text:"Время на сцену, с",value:90,min:20,max:900,precision:0,order:37,
+      condition:"cycle.value != 'off'"},
+    transition:{type:"bool",text:"Затемнение при смене",value:true,order:38,
+      condition:"cycle.value != 'off'"},
+  };
+}
+
+// Keep elapsed playback time independent of animation speed and system time.
+// Automatic selection never overwrites the user's explicit scene property.
+function createSignalPlaylist(scenes,select,prepare,fade,random=Math.random){
+  let mode="off",duration=90,transition=true,current=0,seconds=0;
+  let queue=[],prepared=false,fadeIn=0,opacity=1;
+  function shade(value){
+    if(value===opacity)return;
+    opacity=value;
+    fade(value);
+  }
+  function restart(index){
+    current=index;
+    seconds=fadeIn=0;
+    queue=[];
+    prepared=false;
+    shade(1);
+  }
+  function fill(){
+    if(mode==="ordered"){
+      queue=[(current+1)%scenes.length];
+      return;
+    }
+    // The pinned scene is already visible at the start of the first cycle.
+    queue=scenes.map((_,i)=>i);
+    for(let i=queue.length-1;i>0;i--){
+      const j=Math.floor(random()*(i+1));
+      [queue[i],queue[j]]=[queue[j],queue[i]];
+    }
+    if(queue.at(-1)===current)[queue[0],queue[queue.length-1]]=[queue.at(-1),queue[0]];
+  }
+  return {
+    configure(values,manualIndex){
+      const nextMode=values.cycle,d=Math.max(20,Math.min(900,values.duration));
+      if(manualIndex>=0 || nextMode!==mode || d!==duration || values.transition!==transition){
+        mode=nextMode;duration=d;transition=values.transition;
+        restart(manualIndex>=0?manualIndex:current);
+        if(mode==="shuffle"){
+          fill();
+          queue.splice(queue.indexOf(current),1);
+        }
+      }
+    },
+    tick(dt,busy){
+      if(mode==="off" || scenes.length<2)return;
+      if(fadeIn>0){
+        fadeIn=Math.max(0,fadeIn-dt);
+        shade(1-fadeIn/.58);
+      }
+      // Finishing a drag or impulse always leaves time to see the result.
+      if(busy && seconds>duration-3){
+        seconds=duration-3;
+        shade(1);
+      }
+      seconds+=dt;
+      if(seconds<duration-4)return;
+      if(!queue.length)fill();
+      if(!prepared){prepare(scenes[queue.at(-1)]);prepared=true;}
+      if(transition && seconds>=duration-.42)shade(Math.max(0,(duration-seconds)/.42));
+      if(seconds<duration || busy)return;
+      current=queue.pop();
+      prepared=false;
+      seconds=0;
+      fadeIn=transition?.58:0;
+      select(scenes[current]);
+    },
+  };
+}
+
 function sceneProject(title,settings) {
   const properties={};
   const controls=["animate","speed","brightness","fps"];
@@ -104,19 +208,104 @@ function sceneProject(title,settings) {
       properties[key]={type:"slider",text,value:settings[key],min,max,precision:0,order};
     }
   });
+  if(isAnomaly(settings.layout)||isStudy(settings.layout))Object.assign(properties,signalProperties(settings.guide));
+  const general={properties};
+  if(properties.soundmotion)general.supportsaudioprocessing=true;
   return {title,description:"Prismatic · "+layouts[settings.layout],type:"web",
-    file:"index.html",preview:"preview.jpg",general:{properties}};
+    file:"index.html",preview:"preview.jpg",general};
 }
 
-// Standalone playback has no catalog, randomizer or editable project state.
-async function playScene() {
+// Apply drag offsets to the authored pose. The scene clock and animated
+// parts continue independently, including while the mouse is held down.
+function signalControls(scenes,home) {
+  let pose=scenes[0].settings;
+  // Wallpaper Engine sends partial updates. Keep the selected overrides
+  // separate from both the original presets and the live camera pose.
+  const properties=project.general.properties;
+  const selected=Object.fromEntries(Object.entries(properties).map(([k,p])=>[k,p.value]));
+  const adjustments={dirt:"dirt",grain:"grain",brightness:"brightness",speed:"speed",
+    spin:"spin",markseed:"markSeed",marksize:"markSize",markcount:"markCount",markopacity:"markOpacity"};
+  function customize(values){
+    for(const [key,p] of Object.entries(properties)){
+      if(!Object.hasOwn(values,key))continue;
+      const v=values[key].value;
+      if(p.type==="slider" && Number.isFinite(+v))
+        selected[key]=Math.max(p.min,Math.min(p.max,Number((+v).toFixed(p.precision))));
+      if(p.type==="bool")selected[key]=[true,1,"true"].includes(v);
+      if(p.type==="combo" && p.options.some(o=>o.value===v))selected[key]=v;
+      if(p.type==="color" && typeof v==="string"){
+        const channels=v.trim().split(/\s+/).map(Number);
+        if(channels.length===3 && channels.every(c=>c>=0 && c<=1))
+          selected[key]="#"+channels.map(c=>Math.round(c*255).toString(16).padStart(2,"0")).join("");
+      }
+    }
+    for(const [key,field] of Object.entries(adjustments)){
+      const value=selected[key];
+      const auto=key==="dirt" || key==="grain" || key==="markseed";
+      state[field]=auto && properties[key].min===value ? pose[field] : value;
+    }
+    state.monochrome=selected.monochrome;
+    state.markings=selected.markings;
+    for(const key of Object.keys(colors)){
+      const custom=selected["custom"+key];
+      state[key]=selected.palette==="custom"
+        ? (custom.startsWith("#")?custom:signalPalettes.Ash[key])
+        : signalPalettes[selected.palette]?.[key]??pose[key];
+    }
+  }
+  function choose(preset){
+    if(preset.settings!==pose){
+      pose=preset.settings;
+      Object.assign(state,pose);
+      Object.assign(home,{yaw:pose.yaw,pitch:pose.pitch});
+      signalInput.reset();
+      signalSpectrum?.clear();
+      time=orbit=lastTick=nextDraw=0;
+      customize({});
+      graphics.refresh();
+      dirty=true;
+    }
+  }
+  const playlist=createSignalPlaylist(scenes,choose,
+    preset=>renderer?.prepare(preset.settings.layout),
+    opacity=>{art.style.opacity=$("graphics").style.opacity=String(opacity);});
+  return {update(values){
+    customize(values);
+    const pinned=scenes.findIndex(p=>p.id===selected.scene);
+    const manual=values.scene || values.cycle && selected.cycle==="off";
+    if(manual && pinned>=0)choose(scenes[pinned]);
+    playlist.configure(selected,manual?pinned:-1);
+  },tick:dt=>playlist.tick(dt,signalInput.busy)};
+}
+
+// Standalone playback has no editable project state.
+async function playScene(scenes) {
   document.title=project.title;
   brush.load(warp);
   graphics.refresh();
+  const home={yaw:state.yaw,pitch:state.pitch};
+  if(project.general.properties.soundmotion){
+    signalSpectrum=createSignalSpectrum();
+    signalSpectrum.configure(project.general.properties);
+    graphics.setSpectrumMotion(signalSpectrum);
+  }
+  if(project.general.properties.reactive){
+    signalInput=createSignalInput(document.documentElement,()=>!paused,(yaw,pitch)=>{
+      state.yaw=home.yaw+yaw;
+      state.pitch=home.pitch+pitch;
+      dirty=true;
+    });
+    signalInput.configure(project.general.properties);
+  }
+  signalPlaylist=scenes && signalControls(scenes,home);
+  signalPlaylist?.update(project.general.properties);
   window.wallpaperPropertyListener={
     applyUserProperties(values) {
-      for(const [key,control] of Object.entries(project.general.properties)) {
-        if(!Object.hasOwn(values,key)) continue;
+      signalInput?.configure(values);
+      signalSpectrum?.configure(values);
+      if(signalPlaylist) signalPlaylist.update(values);
+      else for(const [key,control] of Object.entries(project.general.properties)) {
+        if(!Object.hasOwn(values,key) || !Object.hasOwn(state,key)) continue;
         const value=values[key].value;
         if(control.type==="bool") state[key]=value===true || value===1 || value==="true";
         else if(Number.isFinite(+value)) state[key]=Math.max(control.min,Math.min(control.max,+value));
@@ -125,9 +314,11 @@ async function playScene() {
       dirty=true;
     },
     applyGeneralProperties(values) {
-      hostFPS=Number(values.fps?.value)||60;
+      hostFPS=Number(values.fps?.value ?? values.fps)||60;
     },
     setPaused(value) {
+      signalInput?.stop();
+      signalSpectrum?.clear();
       paused=value;
       lastTick=0;
       dirty=true;
@@ -153,7 +344,7 @@ async function playScene() {
 // Classic scripts also work on file://, where fetch of sibling files is blocked.
 // Serialize trusted renderer functions and data separately. User text is always
 // JSON in an external script, never interpolated into markup or function bodies.
-function sceneScript(project,scene) {
+function sceneScript(project,scene,signalScenes) {
   const {settings:state,time,orbit}=scene;
   const values={project,state:scene.settings,warp:scene.warp,layers:scene.layers,
     colors,fonts,widgetNames,layerNames,labLayouts,anomalyModels,vertex,blurFragment};
@@ -171,6 +362,7 @@ function sceneScript(project,scene) {
     Object.assign(functions,{createModelDrawer,modelTransform,modelBytes,checkModelBudget,prepareAsset,unpackAssets});
   }
   if(isSignal(layout)) functions.flightView=flightView;
+  if(layout===38 || signalScenes)functions.createMercury=createMercury;
   if(flightModel(state)) {
     values.wearGLSL=wearGLSL;
     Object.assign(functions,{flightMesh,flightView,flightLights,createShipPass});
@@ -182,17 +374,28 @@ function sceneScript(project,scene) {
     if(!isStudy(layout)) values.packFragment=packFragment;
   }
   if(isObject(layout) && !isStudy(layout)) values.objectFragment=objectFragment;
+  if(isAnomaly(layout)||isStudy(layout)) Object.assign(functions,{createSignalPilot,createSignalInput,createSignalSpectrum});
+  if(signalScenes){
+    functions.signalControls=signalControls;
+    functions.createSignalPlaylist=createSignalPlaylist;
+    values.signalPalettes=Object.fromEntries(Object.keys(paletteNames).map(key=>[key,colorValues(palettes[key])]));
+    Object.assign(values,{signalScenes,signalFragments,studyFragments,wearGLSL,plasticGLSL});
+    if(signalScenes.some(p=>isAnomaly(p.settings.layout) && !isSignal(p.settings.layout)))
+      values.anomalyFragment=anomalyFragment;
+    Object.assign(functions,{flightMesh,flightView,flightLights,createShipPass,marathonMesh,
+      packLabel,packSurface,createPackPass,createScenery,sceneryMesh});
+  }
   const data=Object.entries(values).map(([name,value])=>"const "+name+"="+JSON.stringify(value)+";");
   const code=Object.entries(functions).map(([name,fn])=>"const "+name+"="+fn.toString()+";");
   return ['"use strict";',...data,...code,
     'const dateFormat=new Intl.DateTimeFormat("ru-RU",{weekday:"short",day:"2-digit",month:"long"});',
     'const isWallpaper=true;',
-    'let renderer,displayedMinute,paused=false,dirty=true,hostFPS=60,nextDraw=0,lastTick=0;',
+    'let renderer,signalInput,signalSpectrum,signalPlaylist,displayedMinute,paused=false,dirty=true,hostFPS=60,nextDraw=0,lastTick=0;',
     'let time='+JSON.stringify(time)+',orbit='+JSON.stringify(orbit)+';',
     'const art=$("art"),brush=createBrush(art,false,()=>{dirty=true;});',
     'const graphics=createGraphics($("graphics"),true,layers);',
     'const meshLibrary=new Map();',
-    'playScene().catch(error=>showRenderError(error.message));'].join("\n");
+    'playScene('+(signalScenes?'signalScenes':'')+').catch(error=>showRenderError(error.message));'].join("\n");
 }
 
 function wallpaperArchive(title,source={state,time,orbit,brush,graphics}) {

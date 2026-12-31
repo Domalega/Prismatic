@@ -55,7 +55,7 @@ float number07(vec2 p){
 }
 vec3 environment(vec2 p,vec2 q,float t,float ph,float aa){
   float thrust=uPose.z;
-  float run=.56*t-.96*sin(t*.392699-.74)-.75;
+  float run=.56*t-.96*sin(t*.392699-.74)-.75+1.85*uHit.w;
   vec2 road=rot(.477)*p;
   road.x-=run;
   float v=road.y;
@@ -103,6 +103,11 @@ vec3 environment(vec2 p,vec2 q,float t,float ph,float aa){
     vec2 jet=vec2(dot(d,dir),dot(d,vec2(-dir.y,dir.x)));
     float heat=exp(-abs(jet.y)*74.-abs(jet.x)*(13.-8.*thrust))*s(-.01,.01,jet.x);
     c+=mix(uC4,uC5,.38)*heat*thrust*uEngines.z;
+    float core=exp(-abs(jet.y)*180.-abs(jet.x)*4.5)*s(.0,.025,jet.x);
+    c+=uTouch.w*uEngines.z*(uC5*core*2.7+uC4*heat*1.6);
+    float afterburn=max(uFlow.w-uTouch.w,0.);
+    c+=uEngines.z*(uC4*lamp(d)*(uFlow.z*1.6)+uC5*core*afterburn*4.);
+    c+=uEngines.z*(uC4*heat*uSound.x+uC5*core*(uSound.w*1.5+uSound.z*.6));
   }
   vec4 ship=body(q);
   ship.rgb*=1.22-.61*stroke(gantry+.048,.103,.009);
@@ -118,6 +123,7 @@ vec3 district(vec3 c,vec2 p,float t,float ph,float aa,float layer,float inverted
   float size=.072+k*.059;
   float view=1.+.45*abs(p.y);
   float x=p.x/view+(.011+.012*k)*t+ph+inverted*2.;
+  x+=uTouch.z*clamp(uTouch.x,-.75,.75)*(.045+.085*k);
   float cell=floor(x/size);
   float h=hash(vec2(cell,layer+inverted*4.));
   float l=fract(x/size);
@@ -144,6 +150,18 @@ vec3 district(vec3 c,vec2 p,float t,float ph,float aa,float layer,float inverted
   float lit=step(.89,hash(floor(cellUV)+vec2(cell*11.,inverted+layer*7.)));
   float win=fill(max(pane.x-.34,pane.y-.19),min(.32,aa*74.));
   wall+=uC5*win*lit*step(.037,y)*(.21+.138*k)*facade.a;
+  float meter=mix(uSound.x,uSound.z,fract(cell*.313+layer*.23));
+  float floors=s(.0,.012,y)*s(.0,.018,.25*meter-y);
+  wall+=mix(uC3,uC5,lit)*win*floors*facade.a*(.46+.33*uSound.y);
+  float wake=0.;
+  for(int i=0;i<3;i++){
+    vec4 hit=impactAt(i);
+    if(hit.w<=0.)break;
+    float front=abs(p.x*(1.-2.*inverted)-(rot(-.065)*hit.xy).x)-hit.z*.84;
+    wake+=hit.w*exp(-abs(front)*8.);
+  }
+  wake=min(1.,wake+uFlow.z*exp(-abs(p.x-(1.-2.*inverted)*uTouch.x)*11.));
+  wall+=wake*facade.a*(uC3*.57+uC5*win*step(.037,y)*2.8);
   wall+=uC4*facade.r*.32*step(.72,h);
   return c*(1.-facade.a)+wall;
 }
@@ -169,6 +187,7 @@ vec3 tower(vec3 c,vec2 p,float x,float height,float dir,float aa){
 vec3 environment(vec2 p,vec2 q,float t,float ph,float aa){
   float a=t*.392699;
   float arrival=s(-.85,.57,cos(a));
+  arrival=mix(arrival,s(-.35,.2,uTouch.y),uTouch.z);
   vec2 v=rot(-.065)*p;
   vec3 c=mix(uBg,uC3,s(-.35,.27,v.y+.12*field(v*vec2(2.,9.)+ph)));
   float cloud=smoke(v*vec2(3.,7.)+vec2(.042*t,ph));
@@ -184,6 +203,7 @@ vec3 environment(vec2 p,vec2 q,float t,float ph,float aa){
   c+=uC4*.53*exp(-abs(length(q)-.238)*27.)*arrival;
   c=over(c,ship);
   float drift=.115*sin(a);
+  drift-=uTouch.z*clamp(uTouch.x,-.75,.75)*.26;
   c=tower(c,v,-.485+drift,-.065,-1.,aa);
   c=tower(c,up,-.57-drift,.038,-1.,aa);
   c=tower(c,v,.41+.06*cos(a),.118,1.,aa);
@@ -202,6 +222,8 @@ vec3 environment(vec2 p,vec2 q,float t,float ph,float aa){
   float f=smoke(v+1.4*smoke(v*.75));
   vec3 c=mix(uBg,uC3,(.24+.92*open)*exp(-4.6*falloff)*(.3+1.35*f));
   c+=uC4*exp(-19.*abs(b.y)-3.4*abs(b.x))*open*f;
+  c+=mix(uC3,uC5,.2)*exp(-9.*falloff)*uFlow.z;
+  c+=mix(uC3,uC4,uSound.z)*exp(-10.*abs(b.y)-3.4*abs(b.x))*(.36*uSound.y+.48*uSound.w);
   c*=.59+.55*s(.26,.65,f);
   float strut=abs(period(b.x+.28,.62));
   c*=1.-.75*stroke(strut,.035,.01)*s(.23,.41,abs(b.x));
@@ -222,8 +244,24 @@ vec3 environment(vec2 p,vec2 q,float t,float ph,float aa){
   }
   vec2 dust=vec2(b.x*104.,b.y*43.-t*.71);
   float rnd=hash(floor(dust)+ph);
-  float spark=fill(length(fract(dust)-.5)-.095,.046)*step(.87,rnd);
+  vec2 mote=fract(dust)-.5+.72*(vec2(hash(floor(dust)+5.),hash(floor(dust)+17.))-.5);
+  float spark=fill(length(mote)-.095,.046)*step(.87,rnd);
   c+=uC5*spark*open*exp(-2.*falloff)*1.8;
+  // Ballistic sparks. Each angular sector carries one fragment with
+  // its own speed and launch radius. The fan originates at the shell.
+  if(uTouch.w>0.){
+    float age=uHit.z;
+    vec2 plume=b-vec2(0.,.26*age*age);
+    float r=length(plume);
+    float sector=atan(plume.y,plume.x+.00001)*168./TAU;
+    float id=floor(sector);
+    float speed=.22+.94*hash(vec2(id,ph));
+    float tip=.11+.059*hash(vec2(id,4.))+age*speed;
+    float side=(fract(sector)-.5)*r*TAU/168.;
+    float tail=length(vec2(side,(r-tip)*.075));
+    float trail=fill(tail-.0011,aa)*step(.34,hash(vec2(id,7.)));
+    c+=mix(uC3,uC5,speed*.73)*trail*max(uFlow.w,uTouch.w)*1.72;
+  }
   vec4 ship=body(q);
   c=over(c,ship);
   float lineDist=abs(dot(b,normalize(vec2(-uBasis.y,uBasis.x)+vec2(.0,.001))));
@@ -234,28 +272,26 @@ vec3 environment(vec2 p,vec2 q,float t,float ph,float aa){
   // Smooth union of squared sphere heights. Its analytic derivative stays
   // continuous even at the thin bridge where two beads start separating.
   scene(38,`
+uniform vec4 uDrops[6],uDropShape[6];
 vec3 mercury(vec2 q,float t,float aa,vec3 c,vec4 ship){
   float a=.392699*t;
   float k=max(.001,uPose.w*8.95);
   vec2 pt=q/k;
   float pulse=.5+.5*cos(a);
-  float r=.196+.033*pulse;
+  float r=.196+.033*pulse+.035*uSound.x;
   float height=r*r-dot(pt,pt);
   vec2 slope=pt;
   float front=0.;
   for(int i=0;i<6;i++){
-    float f=float(i);
-    float u=TAU*f/6.+.26*t+.23*sin(2.*a+f)+.37*(uSeed-.31);
-    float reach=.20+.22*(.5+.5*sin(a+1.91*f));
-    vec2 x=pt-reach*vec2(cos(u),sin(u));
-    float radius=.087+.044*sin(f*1.95+a);
+    vec2 x=pt-uDrops[i].xy;
+    float radius=uDropShape[i].x;
     float sphere=radius*radius-dot(x,x);
     float h=sat(.5+.5*(sphere-height)/.021);
     slope=mix(slope,x,h);
-    front=mix(front,.5+.5*sin(u+a),h);
+    front=mix(front,uDropShape[i].z,h);
     height=mix(height,sphere,h)+.021*h*(1.-h);
-    vec2 satellite=pt-(reach+radius+.042)*vec2(cos(u+.12),sin(u+.12));
-    float small=.019+.011*sin(25.*f+a);
+    vec2 satellite=pt-uDrops[i].zw;
+    float small=uDropShape[i].y;
     float drop=small*small-dot(satellite,satellite);
     if(drop>height){height=drop;slope=satellite;front=1.;}
   }
@@ -303,6 +339,7 @@ float flakes(vec2 p,float t,float depth,float aa){
 vec3 environment(vec2 p,vec2 q,float t,float ph,float aa){
   float a=t*.392699;
   float gust=.5+.5*cos(a+.5);
+  gust+=(1.-gust)*uSound.x*.67;
   float cloud=fbm(vec2(p.x*1.6+t*.023,p.y*5.7)+ph);
   vec3 c=mix(uBg,uC3,s(-.35,.27,p.y+.32*cloud));
   float gale=smoke(vec2(p.x*3.+t*.046,p.y*11.)+cloud*2.);
@@ -365,7 +402,7 @@ vec3 environment(vec2 p,vec2 q,float t,float ph,float aa){
   }
   vec2 top=station-sitePoint(vec3(5.52,7.77,.35));
   vec2 f=top-vec2(0.,.42);
-  float wave=f.x*2.7+t*4.4;
+  float wave=f.x*2.7+t*4.4+uFlow.x*1.7;
   float flap=f.y+.155*sin(wave)*f.x-.11*f.x;
   float edge=max(max(f.x,-f.x-2.37+.11*sin(9.*flap)),abs(flap-.33)-.36-.04*f.x);
   float cloth=fill(edge,aa/.014);
@@ -377,8 +414,21 @@ vec3 environment(vec2 p,vec2 q,float t,float ph,float aa){
   float veil=fbm(vec2(p.x*2.+t*.15,p.y*16.)+ph);
   float cover=gust*.44*s(.35,.8,veil)*s(.045,.4,p.y);
   c=mix(c,uC5,cover*(1.-.45*base.a));
-  c=mix(c,uC5,(.26+.54*gust)*flakes(p,t,1.,aa));
-  c=mix(c,uC5,.79*flakes(p,t,2.4,aa));
+  vec2 windDir=p-uTouch.xy;
+  float eddy=uTouch.z*exp(-11.*dot(windDir,windDir));
+  vec2 swirl=vec2(-windDir.y,windDir.x)*eddy;
+  float blast=0.;
+  for(int i=0;i<3;i++){
+    vec4 hit=impactAt(i);
+    if(hit.w<=0.)break;
+    blast+=hit.w*exp(-abs(p.x-hit.x)*3.1);
+  }
+  blast=min(blast,1.35);
+  vec2 gustUV=swirl*(1.+uFlow.z)-.13*eddy*uFlow.xy+vec2(.1,.32)*blast;
+  c+=uC5*veil*(.18*eddy+.28*blast);
+  c+=uC5*veil*(uSound.y*.083+uSound.w*.095);
+  c=mix(c,uC5,(.26+.54*gust)*flakes(p+.63*gustUV,t,1.,aa));
+  c=mix(c,uC5,(.79+.2*uSound.z)*flakes(p+gustUV,t,2.4,aa));
   return c;
 }`);
 
@@ -400,6 +450,13 @@ vec3 environment(vec2 p,vec2 q,float t,float ph,float aa){
   vec2 marks=abs(mod(p+.05,.1)-.05);
   float graph=stroke(min(marks.x,marks.y),.0005,aa);
   c=mix(c,uC3,.16*graph*arcLight);
+  float ring=abs(length(q)-(.53-.54*uHit.z));
+  c+=uC4*uTouch.w*(.87*stroke(ring,.0014,aa)+.31*exp(-ring*62.));
+  float dial=abs(length(q)-.36);
+  float arcFill=step(atan(q.x,-q.y+.00001)+3.141593,uFlow.z*TAU);
+  c+=uC4*arcFill*stroke(dial,.003,aa)*step(.001,uFlow.z);
+  float trace=length(q)-.382-.021*uSound.y;
+  c+=uC3*exp(-abs(trace)*103.)*(.44*uSound.y+.5*uSound.w);
   float r=length(q);
   float radius=uPose.w*5.85;
   float angle=atan(q.y,q.x+.00001);
@@ -420,7 +477,7 @@ vec3 environment(vec2 p,vec2 q,float t,float ph,float aa){
     float guide=segment(q,uPose.w*ray,end);
     float tick=min(box(q-end,vec2(.009,.001)),box(q-end,vec2(.001,.009)));
     c=mix(c,uC3,.85*release*stroke(guide,.0008,aa));
-    c+=uC4*lamp(q-end)*release;
+    c+=uC4*lamp(q-end)*(release+uSound.z);
     c=mix(c,uC5,release*fill(tick,aa));
   }
   vec4 ship=body(q);
@@ -473,9 +530,14 @@ vec3 environment(vec2 p,vec2 q,float t,float ph,float aa){
     vec4 gantry=site(local);
     vec2 light=(local-sitePoint(vec3(0.,10.06,.81)))*.0157;
     float ray=light.x+(.56+.21*sin(.45*t))*(-light.y);
-    float beamWidth=.017+.154*abs(light.y);
+    vec2 aim=(uTouch.xy-p)*vec2(side,1.)+light;
+    float target=clamp(-aim.x/max(.18,-aim.y),-.8,3.);
+    ray=mix(ray,light.x-target*light.y,uTouch.z);
+    float beamWidth=(.017+.154*abs(light.y))*(1.-.7*uFlow.z);
     float mistBeam=exp(-abs(ray)/beamWidth)*s(-.02,.08,-light.y)*fog;
     c+=uC3*.79*mistBeam;
+    c+=uC5*(uTouch.z*.23+.48*uTouch.w+.44*uFlow.z)*mistBeam;
+    c+=uC3*mistBeam*uSound.y*.52;
     vec4 mirror=site(vec2(local.x+1.93*wave+.8*ripple,-local.y));
     c=mix(c,mirror.rgb*.47,wet*mirror.a*fade*.75);
     c+=uC5*wet*exp(-abs(b.x+.019*ripple)*77.-abs(y)*8.)*(.20+.13*wave);
@@ -487,6 +549,8 @@ vec3 environment(vec2 p,vec2 q,float t,float ph,float aa){
       float z=1./(1.-.117*float(j));
       vec2 d=p-vec2(side*.141*z,h+.08*(z-1.));
       c+=uC4*lamp(d/z)*.88;
+      float chase=uTouch.w*exp(-abs(float(j)-uHit.z*6.)*1.7);
+      c+=uC5*chase*(lamp(d/z)*2.6+wet*exp(-abs(d.x)*95.-abs(d.y)*12.));
     }
   }
   vec2 reflection=q+vec2(.041*wave+.066*ripple,-2.*max(y,0.)+.028*wave);
@@ -497,6 +561,7 @@ vec3 environment(vec2 p,vec2 q,float t,float ph,float aa){
   for(int i=0;i<2;i++){
     vec2 d=q-engine(i==0?1.:-1.);
     float power=(.76+.05*sin(12.*t)+.19*(1.-uPose.z))*uEngines.z;
+    power*=1.+.39*uSound.x+.33*uSound.w;
     float bloom=exp(-length(d)*21.);
     float streak=exp(-abs(d.y)*365.-abs(d.x)*8.);
     c+=(uC4*bloom*1.63+uC5*(streak*.67+lamp(d)*1.55))*power;
@@ -538,6 +603,18 @@ vec3 environment(vec2 p,vec2 q,float t,float ph,float aa){
   float slit=abs(p.y-level);
   c+=uC4*(.46*stroke(slit,.00073,aa)+.087*exp(-56.*slit))*step(abs(p.x),.43);
   c+=uC4*.028*dotScreen*exp(-abs(p.y-level)*4.);
+  float flash=max(uFlow.w,uTouch.w)*exp(-slit*14.);
+  flash+=(.26*uSound.x+.22*uSound.w+.16*uSound.z)*exp(-slit*22.);
+  c+=flash*(uC4*(.13+.56*dotScreen)+uC5*.6*ship.a);
+  float marker=abs(p.x-uTouch.x);
+  c+=uC5*uFlow.z*(stroke(marker,.00064,aa)*exp(-slit*4.)+.4*exp(-24.*length(vec2(marker,slit))));
+  if(uFlow.z>0.){
+    vec2 delta=p-uTouch.xy;
+    float r=length(delta);
+    float angle=atan(delta.y,delta.x+.00001);
+    float ticks=step(.68,fract(angle*15.2788745))*stroke(r-.098,.0035,aa);
+    c+=uC4*uFlow.z*(.81*stroke(r-.089,.00091,aa)+.57*ticks);
+  }
   return c;
 }`);
   return sources;
