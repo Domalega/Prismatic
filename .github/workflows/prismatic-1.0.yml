@@ -1,0 +1,61 @@
+name: Prismatic 1.0
+on:
+  push:
+    branches: [main]
+    tags: [v1.0.0]
+    paths:
+      - .github/workflows/prismatic-1.0.yml
+      - tests/package-release.py
+      - docs/release-1.0.md
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: node --test tests/*.test.cjs
+      - name: Validate the release archives
+        run: |
+          python3 tests/package-release.py dist
+          (cd dist && sha256sum --check SHA256SUMS.txt)
+          unzip -q dist/*-offline.zip -d "$RUNNER_TEMP/offline"
+          unzip -q dist/*-Wallpaper-Engine.zip -d "$RUNNER_TEMP/collection"
+          cmp wallpapers/signal-02.zip "$RUNNER_TEMP/offline/Prismatic/wallpapers/signal-02.zip"
+      - name: Open extracted gallery in a fresh Chrome profile
+        run: |
+          google-chrome --headless --disable-background-networking --disable-gpu \
+            --user-data-dir="$RUNNER_TEMP/profile" --dump-dom \
+            "file://$RUNNER_TEMP/offline/Prismatic/index.html" > "$RUNNER_TEMP/gallery.html"
+          python3 - <<'PY'
+          import os, pathlib, re
+          html = (pathlib.Path(os.environ["RUNNER_TEMP"]) / "gallery.html").read_text()
+          ids = set(re.findall(r'data-scene="([^"]+)"', html))
+          if len(ids) != 47:
+              raise SystemExit(f"Gallery rendered {len(ids)} scenes")
+          print("47 gallery cards rendered from the extracted archive")
+          PY
+
+  release:
+    needs: verify
+    if: github.ref == 'refs/tags/v1.0.0' && github.repository == 'Domalega/Prismatic'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 tests/package-release.py dist
+      - name: Publish version 1.0.0
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create v1.0.0 --verify-tag --title "Prismatic 1.0.0" \
+            --notes-file docs/release-1.0.md dist/*.zip dist/SHA256SUMS.txt

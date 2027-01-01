@@ -184,7 +184,9 @@ function createSignalPlaylist(scenes,select,prepare,fade,random=Math.random){
         shade(1);
       }
       seconds+=dt;
-      if(seconds<duration-4)return;
+      // Cold study shaders can take over five seconds to link in Wallpaper
+      // Engine. Queue one program early, without changing the fade timing.
+      if(seconds<duration-12)return;
       if(!queue.length)fill();
       if(!prepared){prepare(scenes[queue.at(-1)]);prepared=true;}
       if(transition && seconds>=duration-.42)shade(Math.max(0,(duration-seconds)/.42));
@@ -355,6 +357,7 @@ async function playScene(scenes) {
   }
   signalPlaylist=scenes && signalControls(scenes,home);
   signalPlaylist?.update(project.general.properties);
+  let hostPaused=false,contextLost=false;
   window.wallpaperPropertyListener={
     applyUserProperties(values) {
       signalInput?.configure(values);
@@ -375,8 +378,9 @@ async function playScene(scenes) {
     setPaused(value) {
       signalInput?.stop();
       signalSpectrum?.clear();
-      paused=value;
-      lastTick=0;
+      hostPaused=value;
+      paused=hostPaused || contextLost;
+      lastTick=nextDraw=0;
       dirty=true;
     },
   };
@@ -391,8 +395,18 @@ async function playScene(scenes) {
       dirty=true;
     } catch(error) { showRenderError(error.message); }
   }
-  art.addEventListener("webglcontextlost",event=>{event.preventDefault();paused=true;});
-  art.addEventListener("webglcontextrestored",()=>{start();paused=false;});
+  art.addEventListener("webglcontextlost",event=>{
+    event.preventDefault();
+    contextLost=paused=true;
+    signalInput?.stop();
+    signalSpectrum?.clear();
+  });
+  art.addEventListener("webglcontextrestored",()=>{
+    start();
+    contextLost=false;
+    paused=hostPaused;
+    lastTick=nextDraw=0;
+  });
   start();
   if(renderer) requestAnimationFrame(frame);
 }

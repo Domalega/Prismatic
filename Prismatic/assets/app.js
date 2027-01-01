@@ -5,6 +5,7 @@ const art = $("art");
 let state = loadSettings(isWallpaper);
 let dirty = true;
 let paused = false;
+let hostPaused=false,contextLost=false;
 let hostFPS = 60;
 let time = 0;
 let orbit = 0;
@@ -180,7 +181,9 @@ window.wallpaperPropertyListener = {
     if (properties.fps) hostFPS = Number(properties.fps.value ?? properties.fps) || 60;
   },
   setPaused(value) {
-    paused = value;
+    hostPaused=value;
+    paused=hostPaused || contextLost;
+    lastTick=nextDraw=0;
     dirty = true;
   },
 };
@@ -275,7 +278,7 @@ if (!isWallpaper) {
 }
 art.addEventListener("webglcontextlost", (event) => {
   event.preventDefault();
-  paused = true;
+  contextLost=paused=true;
   showRenderError(
     "Соединение с WebGL потеряно. Холст восстановится после переподключения.",
   );
@@ -283,9 +286,12 @@ art.addEventListener("webglcontextlost", (event) => {
 art.addEventListener("webglcontextrestored", () => {
   renderer = createRenderer(art, brush, isWallpaper);
   $("error").hidden = true;
-  paused = false;
+  contextLost=false;
+  paused=hostPaused;
+  lastTick=nextDraw=0;
   dirty = true;
   if (!isWallpaper && gallery.active) gallery.refresh();
+  if (!isWallpaper) schedulePreview();
 });
 async function startRenderer() {
   if(!isWallpaper && state.parts.some(p=>p.asset)) {

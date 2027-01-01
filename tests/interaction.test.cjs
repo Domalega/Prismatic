@@ -161,7 +161,10 @@ test("playlist prepares the next layout, waits for input and restores opacity wh
   const player=createPlaylist(["a","b","c"],s=>selected.push(s),s=>prepared.push(s),x=>opacity.push(x));
   const props={cycle:"ordered",duration:20,transition:true};
   player.configure(props,0);
-  for(let i=0;i<32;i++)player.tick(.5,false);
+  for(let i=0;i<16;i++)player.tick(.5,false);
+  assert.deepEqual(prepared,["b"]);
+  assert.equal(opacity.length,0);
+  for(let i=0;i<16;i++)player.tick(.5,false);
   assert.deepEqual(prepared,["b"]);
   for(let i=0;i<50;i++)player.tick(.1,true);
   assert.equal(selected.length,0);

@@ -1,4 +1,6 @@
-# Prismatic
+# Prismatic 1.0
+
+[Скачать версию 1.0.0](https://github.com/Domalega/Prismatic/releases/tag/v1.0.0) · [Установка и решение проблем](docs/release-1.0.md)
 
 [Галерея](https://domalega.github.io/Prismatic/) · [Редактор](https://domalega.github.io/Prismatic/#studio) · [Показ](https://domalega.github.io/Prismatic/#show/all)
 
