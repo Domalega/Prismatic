@@ -7,7 +7,7 @@
 
 <div align="center">
 
-**[Открыть галерею](https://domalega.github.io/Prismatic/)**　·　**[Скачать для Wallpaper Engine](https://github.com/Domalega/Prismatic/releases/download/v1.0.0/Prismatic-1.0.0-Wallpaper-Engine.zip)**　·　[Офлайн-редактор](https://github.com/Domalega/Prismatic/releases/download/v1.0.0/Prismatic-1.0.0-offline.zip)
+**[Галерея](https://domalega.github.io/Prismatic/)** · **[Редактор](https://domalega.github.io/Prismatic/#studio)** · **[Wallpaper Engine ↓](https://github.com/Domalega/Prismatic/releases/download/v1.0.0/Prismatic-1.0.0-Wallpaper-Engine.zip)** · [Офлайн-версия ↓](https://github.com/Domalega/Prismatic/releases/download/v1.0.0/Prismatic-1.0.0-offline.zip)
 
 </div>
 
@@ -22,7 +22,35 @@
 
 Потяните мышью, чтобы повернуть объект. Двойной щелчок вернёт исходный ракурс. Клавиши **←** и **→** переключают сцены, **H** скрывает панели.
 
-## Соберите свои обои
+## Редактор в действии
+
+Нажмите на любую демонстрацию, затем **Изменить**. Откроется та же сцена в редакторе.
+
+### Цвет · Феррополе
+
+Откройте **Цвет → Палитра** и попробуйте «Лёд», «Розу» и «Солнце». Вместе с фоном меняются блики на металле и цвет светового диска. Чтобы изменить один оттенок, нажмите на его образец под палитрой.
+
+<a href="https://domalega.github.io/Prismatic/#show/resonance/ferro">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/palette.jpg">
+    <img src="docs/readme/palette.gif" width="100%" alt="Палитры «Лёд», «Роза» и «Солнце» на одной модели магнитной жидкости">
+  </picture>
+</a>
+
+### Ракурс · Световод
+
+На вкладке **Сцена** потяните стеклянную петлю в сторону, чтобы увидеть её в профиль. Для сброса нажмите **Исходный ракурс**. Для непрерывного движения нажмите **Вращать**.
+
+<a href="https://domalega.github.io/Prismatic/#show/resonance/lightguide">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/orbit.jpg">
+    <img src="docs/readme/orbit.gif" width="100%" alt="Поворот стеклянной петли мышью и возврат к исходному ракурсу в редакторе">
+  </picture>
+</a>
+
+Готовый вариант сохраните через **Экспорт → Скачать сцену · ZIP**. Чтобы продолжить работу позже, откройте этот ZIP через **Каталог → Открыть**.
+
+## Соберите подборку для рабочего стола
 
 1. В [интерактивной галерее](https://domalega.github.io/Prismatic/#gallery/series) нажмите **+** на понравившихся карточках и откройте **Моя подборка**.
 2. Нажмите на название сцены. В настройках выберите палитру и скорость, затем **Путь → Авторский путь** или **Нарисовать путь**. На миниатюре отметьте, где должны срабатывать импульсы.
@@ -38,4 +66,4 @@
 
 **Без интернета.** Распакуйте [офлайн-версию](https://github.com/Domalega/Prismatic/releases/download/v1.0.0/Prismatic-1.0.0-offline.zip) и откройте `Prismatic/index.html` в браузере с WebGL. Сервер не нужен. При запуске из клонированного репозитория откройте корневой `index.html`.
 
-[Редактор](https://domalega.github.io/Prismatic/#studio) · [Отдельные обои](wallpapers/README.md) · [Жесты и пути](docs/signal-02.md#управление) · [Решение проблем](docs/release-1.0.md) · [Релиз 1.0.0](https://github.com/Domalega/Prismatic/releases/tag/v1.0.0)
+[Руководство по редактору](docs/editor.md) · [Отдельные обои](wallpapers/README.md) · [Жесты и пути](docs/signal-02.md#управление) · [Решение проблем](docs/release-1.0.md) · [Релиз 1.0.0](https://github.com/Domalega/Prismatic/releases/tag/v1.0.0)
