@@ -9,51 +9,58 @@
 </a>
 </p>
 
-Prismatic has 47 live wallpapers for your browser and Wallpaper Engine. In 20 interactive scenes, you can control the motion with your mouse or draw a path for the cursor to follow.
+I made [47 live wallpapers](https://domalega.github.io/Prismatic/) with WebGL for your browser and Wallpaper Engine. Twenty of them respond to your mouse. Drag the moon across the sky in [Undertow](https://domalega.github.io/Prismatic/#show/tau/undertow), then click the water to send ripples through its reflection.
 
-[Gallery](https://domalega.github.io/Prismatic/) · [Editor](https://domalega.github.io/Prismatic/#studio) · [Wallpaper Engine ↓](https://github.com/Domalega/Prismatic/releases/download/v1.0.0/Prismatic-1.0.0-Wallpaper-Engine.zip) · [Offline edition ↓](https://github.com/Domalega/Prismatic/releases/download/v1.0.0/Prismatic-1.0.0-offline.zip)
+[Editor](https://domalega.github.io/Prismatic/#studio) · [Wallpaper Engine ↓](https://github.com/Domalega/Prismatic/releases/download/v1.0.0/Prismatic-1.0.0-Wallpaper-Engine.zip) · [Offline ↓](https://github.com/Domalega/Prismatic/releases/download/v1.0.0/Prismatic-1.0.0-offline.zip)
 
-| [![A sphere of ferrofluid](Prismatic/assets/presets/ferro.jpg)](https://domalega.github.io/Prismatic/#show/resonance/ferro) | [![Moon over water](Prismatic/assets/presets/undertow.jpg)](https://domalega.github.io/Prismatic/#show/tau/undertow) | [![A ring-shaped craft on the road](Prismatic/assets/presets/pole.jpg)](https://domalega.github.io/Prismatic/#show/signal/pole) |
-| --- | --- | --- |
-| [Ferrofield](https://domalega.github.io/Prismatic/#show/resonance/ferro) | [Undertow](https://domalega.github.io/Prismatic/#show/tau/undertow) | [Pole Position](https://domalega.github.io/Prismatic/#show/signal/pole) |
-| Press and hold to draw out spikes. | Drag the moon, then click the water. | Click to engage the boost. |
+<p align="center">
+<a href="https://domalega.github.io/Prismatic/#show/resonance/ferro"><img width="32%" src="Prismatic/assets/presets/ferro.jpg" alt="Ferrofield"></a>
+<a href="https://domalega.github.io/Prismatic/#show/tau/undertow"><img width="32%" src="Prismatic/assets/presets/undertow.jpg" alt="Undertow"></a>
+<a href="https://domalega.github.io/Prismatic/#show/signal/pole"><img width="32%" src="Prismatic/assets/presets/pole.jpg" alt="Pole Position"></a>
+<br>
+<a href="https://domalega.github.io/Prismatic/#show/resonance/ferro">Ferrofield</a> · <a href="https://domalega.github.io/Prismatic/#show/tau/undertow">Undertow</a> · <a href="https://domalega.github.io/Prismatic/#show/signal/pole">Pole Position</a>
+</p>
 
 ## Editor
 
 <a href="https://domalega.github.io/Prismatic/#show/resonance/ferro"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/palette.jpg"><img src="docs/readme/palette.gif" width="49%" alt="Ice, Rose and Sun palettes applied to the same ferrofluid sphere"></picture></a> <a href="https://domalega.github.io/Prismatic/#show/resonance/lightguide"><picture><source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/orbit.jpg"><img src="docs/readme/orbit.gif" width="49%" alt="Dragging the glass loop in the editor and resetting the view"></picture></a>
 
-Click either preview and choose Edit (Изменить). Try a different finish on the metal sphere or spin the glass loop. The editor is in Russian.
+Switch palettes in Ferrofield and the highlights on the spikes change color too. In Light Guide, you can turn the glass loop edge-on and save that view as your wallpaper.
 
 <details>
-<summary>Controls, colors and saving a scene</summary>
+<summary>Edit and save a scene</summary>
 
-Drag to rotate an object and double-click to reset the view. In the gallery, ← and → switch scenes. H hides the controls.
+Open a preview and click Edit (Изменить). The editor is in Russian.
 
-In Ferrofield, open Color → Palette (Цвет → Палитра). Switch between Ice (Лёд), Rose (Роза) and Sun (Солнце) to see how the reflections and glowing disc change. Click a swatch below the palette to adjust one color.
+In Ferrofield, go to Color → Palette (Цвет → Палитра). Try Ice (Лёд), Rose (Роза) and Sun (Солнце), or click a swatch below the palette to change a single color.
 
-In Light Guide, open Scene (Сцена) and drag the loop until you see it edge-on. Choose Rotate (Вращать) to keep it spinning or Reset view (Исходный ракурс) to start over.
+In Light Guide, open Scene (Сцена) and drag the loop. Click Rotate (Вращать) to keep it spinning. Double-click the scene or choose Reset view (Исходный ракурс) to return to the original angle.
 
-Save the scene with Export → Download scene · ZIP (Экспорт → Скачать сцену · ZIP). Reopen the ZIP through Catalog → Open (Каталог → Открыть).
+Choose Export → Download scene · ZIP (Экспорт → Скачать сцену · ZIP). To keep editing later, open the same ZIP through Catalog → Open (Каталог → Открыть).
+
+In the gallery, ← and → switch scenes and H hides the controls. Press and hold in Ferrofield to pull out the spikes, or click in Pole Position to boost.
 
 </details>
 
 <details>
-<summary>Playlists, cursor paths and audio</summary>
+<summary>Build a playlist and draw a cursor path</summary>
 
-1. In the [interactive gallery](https://domalega.github.io/Prismatic/#gallery/series), click + on the scenes you like, then open My playlist (Моя подборка).
-2. Click a scene title and set the palette and speed. Under Path (Путь), choose the built-in path (Авторский путь) or draw your own (Нарисовать путь). Mark points on the preview to trigger pulses along the path.
-3. Return to the playlist, arrange the scenes and set how long each plays. Choose Download playlist (Скачать подборку) to save the scenes and settings in one ZIP file.
+Click + on the scenes you like in the [gallery](https://domalega.github.io/Prismatic/#gallery/series), then open My playlist (Моя подборка). Click a scene title to set its palette and speed.
+
+Under Path (Путь), use the built-in path (Авторский путь) or draw your own (Нарисовать путь). Mark the points where you want the scene to respond. In Suspension, each orange marker sends out a ripple as the cursor passes over it.
 
 [![Orange markers along the path in Suspension show when ripples appear](docs/readme/path.jpg)](https://domalega.github.io/Prismatic/#show/series/suspend)
 
-Use the **Audio** (Звук) tab to test how a scene responds to your own music. The file stays in your browser. In Wallpaper Engine, enable audio response to make scenes react to system sound.
+Try a track of your own on the Audio (Звук) tab. The file stays in your browser. In Wallpaper Engine, turn on audio response to use system sound.
+
+Back in the playlist, put the scenes in order and set how long each plays. Click Download playlist (Скачать подборку) to save everything in one ZIP file.
 
 </details>
 
 <details>
 <summary>Install in Wallpaper Engine or run offline</summary>
 
-**Wallpaper Engine.** Extract the project folder from the [full collection](https://github.com/Domalega/Prismatic/releases/download/v1.0.0/Prismatic-1.0.0-Wallpaper-Engine.zip) or your playlist ZIP into `wallpaper_engine/projects/myprojects/`. Open the project in Wallpaper Engine and choose a single scene or turn on automatic rotation.
+**Wallpaper Engine.** Extract the project folder from the [full collection](https://github.com/Domalega/Prismatic/releases/download/v1.0.0/Prismatic-1.0.0-Wallpaper-Engine.zip) or your playlist ZIP into `wallpaper_engine/projects/myprojects/`. Open the project in Wallpaper Engine and choose a single scene or turn on automatic scene switching.
 
 **Offline.** Unzip the [offline edition](https://github.com/Domalega/Prismatic/releases/download/v1.0.0/Prismatic-1.0.0-offline.zip) and open `Prismatic/index.html` in a browser with WebGL support. No server is required. If you cloned the repository, open `index.html` at the repository root.
 
