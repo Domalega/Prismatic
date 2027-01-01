@@ -1,3 +1,5 @@
+<p align="right"><strong>RU</strong> / <a href="README.en.md" title="English">EN</a></p>
+
 <a href="https://domalega.github.io/Prismatic/#show/resonance/lightguide">
   <picture>
     <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/prismatic.svg">
