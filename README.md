@@ -1,19 +1,41 @@
-# Prismatic 1.0
+<a href="https://domalega.github.io/Prismatic/#show/resonance/lightguide">
+  <picture>
+    <source media="(prefers-reduced-motion: reduce)" srcset="docs/readme/prismatic.svg">
+    <img alt="Prismatic — интерактивные обои. Открыть «Световод» и провести свет по стеклянной петле" src="docs/readme/prismatic.gif" width="100%">
+  </picture>
+</a>
 
-[Скачать версию 1.0.0](https://github.com/Domalega/Prismatic/releases/tag/v1.0.0) · [Установка и решение проблем](docs/release-1.0.md)
+<div align="center">
 
-[Галерея](https://domalega.github.io/Prismatic/) · [Редактор](https://domalega.github.io/Prismatic/#studio) · [Показ](https://domalega.github.io/Prismatic/#show/all)
+**[Открыть галерею](https://domalega.github.io/Prismatic/)**　·　**[Скачать для Wallpaper Engine](https://github.com/Domalega/Prismatic/releases/download/v1.0.0/Prismatic-1.0.0-Wallpaper-Engine.zip)**　·　[Офлайн-редактор](https://github.com/Domalega/Prismatic/releases/download/v1.0.0/Prismatic-1.0.0-offline.zip)
 
-[Попробовать 20 интерактивных сцен](https://domalega.github.io/Prismatic/#show/series/lightguide) · [Скачать коллекцию для Wallpaper Engine](https://domalega.github.io/Prismatic/wallpapers/signal-02.zip)
+</div>
 
-В [«Резонансе»](https://domalega.github.io/Prismatic/#show/resonance) можно провести луч через стекло, притянуть магнитную жидкость, устроить затмение и запустить волну по металлическим пластинам.
+**Prismatic** — коллекция из **47 живых обоев** и редактор в браузере. В **20 интерактивных сценах** можно управлять светом, водой и движением объектов. Нарисуйте путь для курсора, и сцена продолжит двигаться сама, когда вы отпустите мышь.
 
-Нажмите **/** для поиска среди 47 сцен. Наведите мышь на карточку, чтобы увидеть анимацию. Кнопка **+** добавляет интерактивные обои в [личную подборку](docs/signal-02.md#моя-подборка). Её можно скачать одним проектом для Wallpaper Engine.
+## Попробуйте в браузере
 
-Выберите сцену и проведите курсором по кадру. Откройте настройки показа, чтобы [нарисовать путь и задать импульсы](docs/signal-02.md#управление). Нажмите **Изменить** для работы в редакторе или **ZIP** для скачивания текущей сцены с вашими настройками.
+| [![Шар из магнитной жидкости](Prismatic/assets/presets/ferro.jpg)](https://domalega.github.io/Prismatic/#show/resonance/ferro) | [![Луна над водой](Prismatic/assets/presets/undertow.jpg)](https://domalega.github.io/Prismatic/#show/tau/undertow) | [![Кольца корабля на дороге](Prismatic/assets/presets/pole.jpg)](https://domalega.github.io/Prismatic/#show/signal/pole) |
+| --- | --- | --- |
+| **[Феррополе](https://domalega.github.io/Prismatic/#show/resonance/ferro)** | **[Обратный прилив](https://domalega.github.io/Prismatic/#show/tau/undertow)** | **[Поул-позиция](https://domalega.github.io/Prismatic/#show/signal/pole)** |
+| Соберите шипы долгим нажатием. | Сдвиньте луну и щёлкните по воде. | Щёлкните, чтобы включить форсаж. |
 
-[![Обои Prismatic](docs/screenshots/resonance.jpg)](https://domalega.github.io/Prismatic/)
+Потяните мышью, чтобы повернуть объект. Двойной щелчок вернёт исходный ракурс. Клавиши **←** и **→** переключают сцены, **H** скрывает панели.
 
-Для локального запуска откройте `index.html` в браузере. Сборка и сервер не нужны.
+## Соберите свои обои
 
-[Готовые обои](wallpapers/README.md) · [Руководство](docs/editor.md) · [Архитектура](docs/site.md)
+1. В [интерактивной галерее](https://domalega.github.io/Prismatic/#gallery/series) нажмите **+** на понравившихся карточках и откройте **Моя подборка**.
+2. Нажмите на название сцены. В настройках выберите палитру и скорость, затем **Путь → Авторский путь** или **Нарисовать путь**. На миниатюре отметьте, где должны срабатывать импульсы.
+3. Вернитесь в подборку, задайте порядок и время показа. Нажмите **Скачать подборку**, чтобы получить один ZIP со всеми настройками.
+
+[![Во «Взвеси» оранжевые метки на пути задают моменты появления волн](docs/readme/path.jpg)](https://domalega.github.io/Prismatic/#show/series/suspend)
+
+На вкладке **Звук** можно проверить реакцию на собственный трек. Файл остаётся в браузере. В Wallpaper Engine сцены реагируют на системный звук, если включить эту настройку.
+
+## Установка
+
+**Wallpaper Engine.** Распакуйте папку из [готовой коллекции](https://github.com/Domalega/Prismatic/releases/download/v1.0.0/Prismatic-1.0.0-Wallpaper-Engine.zip) или своей подборки в `wallpaper_engine/projects/myprojects/`. Откройте проект в Wallpaper Engine и выберите одну сцену или автосмену.
+
+**Без интернета.** Распакуйте [офлайн-версию](https://github.com/Domalega/Prismatic/releases/download/v1.0.0/Prismatic-1.0.0-offline.zip) и откройте `Prismatic/index.html` в браузере с WebGL. Сервер не нужен. При запуске из клонированного репозитория откройте корневой `index.html`.
+
+[Редактор](https://domalega.github.io/Prismatic/#studio) · [Отдельные обои](wallpapers/README.md) · [Жесты и пути](docs/signal-02.md#управление) · [Решение проблем](docs/release-1.0.md) · [Релиз 1.0.0](https://github.com/Domalega/Prismatic/releases/tag/v1.0.0)
